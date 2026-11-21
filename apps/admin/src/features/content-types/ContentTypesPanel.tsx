@@ -84,7 +84,11 @@ export function ContentTypesPanel(): ReactElement {
   return (
     <div style={{ display: 'grid', gap: '1.5rem' }}>
       <h2 style={{ margin: 0 }}>Types de contenus ({typesQuery.data?.length ?? 0})</h2>
-      {message ? <p style={{ fontWeight: 600 }}>{message}</p> : null}
+      {message ? (
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-info">
+          {message}
+        </div>
+      ) : null}
 
       <div style={{ display: 'grid', gap: '0.75rem' }}>
         {(typesQuery.data ?? []).map((ct) => (
@@ -110,12 +114,12 @@ export function ContentTypesPanel(): ReactElement {
                 <strong>{ct.name['fr-FR'] ?? ct.identifier}</strong> (<code>{ct.identifier}</code>)
                 {' — '}
                 {ct.isContainer ? (
-                  <span style={{ color: '#065f46', fontWeight: 600 }}>
-                    Conteneur (peut contenir d&apos;autres contenus)
+                  <span className="cms-badge cms-badge-ok">
+                    ✓ Conteneur (peut contenir d&apos;autres contenus)
                   </span>
                 ) : (
                   <span style={{ color: 'var(--cms-color-muted)' }}>
-                    Feuille (ne peut pas contenir de sous-contenus)
+                    • Feuille (ne peut pas contenir de sous-contenus)
                   </span>
                 )}
                 {ct.isContainer && ct.allowedChildTypes?.length ? (

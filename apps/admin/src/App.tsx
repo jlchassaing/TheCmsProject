@@ -15,6 +15,11 @@ import {
   type TreeSectionKey,
 } from './features/tree/LocationTreePanel';
 import { createDefaultFieldTypeUiRegistry } from './plugin-registry/field-ui-registry';
+import {
+  ADMIN_MODERN_DESIGN,
+  coreAdminModernTheme,
+  type AdminColorScheme,
+} from './themes/modern-admin-theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,17 +30,55 @@ const queryClient = new QueryClient({
   },
 });
 
-/** Design système du Back-office (`core.admin` étendant `core.default`). */
-const ADMIN_DESIGN: DesignConfigDto = {
+/** Design système historique par défaut (`core.admin` étendant `core.default` — préservé intact). */
+const ADMIN_DEFAULT_DESIGN: DesignConfigDto = {
   identifier: 'admin_design',
   target: 'admin',
   themes: ['core.admin', 'core.default'],
   tokenOverrides: {},
 };
 
+const NAV_TITLES: Readonly<Record<string, string>> = {
+  content: 'Contenus',
+  media: 'Médias',
+  users: 'Utilisateurs',
+  sites: 'Sites & Designs',
+  'content-types': 'Types de contenus',
+  rbac: 'Rôles & Droits',
+  audit: 'Journal d’audit',
+  security: 'Sécurité / 2FA',
+};
+
 /** Vérifie si l'onglet actif correspond à l'une des trois zones d'arbre (`content`, `media`, `users`). */
 function isTreeSection(nav: string): nav is TreeSectionKey {
   return nav === 'content' || nav === 'media' || nav === 'users';
+}
+
+function readInitialColorScheme(): AdminColorScheme {
+  try {
+    const saved = window.localStorage.getItem('cms_ui_color_scheme');
+    if (saved === 'dark' || saved === 'light') {
+      return saved;
+    }
+    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
+    }
+  } catch {
+    // Stockage indisponible -> mode clair par défaut
+  }
+  return 'light';
+}
+
+function readInitialAdminDesign(): 'admin_modern_design' | 'admin_design' {
+  try {
+    const saved = window.localStorage.getItem('cms_ui_admin_design');
+    if (saved === 'admin_design' || saved === 'admin_modern_design') {
+      return saved;
+    }
+  } catch {
+    // Stockage indisponible -> design moderne par défaut
+  }
+  return 'admin_modern_design';
 }
 
 /**
@@ -44,10 +87,18 @@ function isTreeSection(nav: string): nav is TreeSectionKey {
  */
 function AuthenticatedAdminShell({
   user,
+  colorScheme,
+  onToggleColorScheme,
+  adminDesignId,
+  onSwitchAdminDesign,
   onUpdateUser,
   onLogout,
 }: {
   readonly user: AdminSessionUser;
+  readonly colorScheme: AdminColorScheme;
+  readonly onToggleColorScheme: () => void;
+  readonly adminDesignId: 'admin_modern_design' | 'admin_design';
+  readonly onSwitchAdminDesign: (next: 'admin_modern_design' | 'admin_design') => void;
   readonly onUpdateUser: (next: AdminSessionUser) => void;
   readonly onLogout: () => Promise<void>;
 }): ReactElement {
@@ -58,6 +109,12 @@ function AuthenticatedAdminShell({
   >({});
 
   const fieldUiRegistry = useMemo(() => createDefaultFieldTypeUiRegistry(), []);
+
+  // RGAA 8.6 : titre de page pertinent reflétant dynamiquement la rubrique active
+  useEffect(() => {
+    const label = NAV_TITLES[activeNav] ?? 'Administration';
+    document.title = `${label} — Back-office TheCmsProject`;
+  }, [activeNav]);
 
   const sectionRootsQuery = useQuery({
     queryKey: ['section-roots'],
@@ -75,50 +132,90 @@ function AuthenticatedAdminShell({
   };
 
   return (
-    <SlotRenderer
-      slotKey="layout.admin.shell"
-      slotProps={{
-        title: 'TheCmsProject Admin',
-        userEmail: user.email,
-        mfaEnabled: user.mfaEnabled,
-        activeNav,
-        onNavigate: handleNavigate,
-        onLogout: () => void onLogout(),
-        sidebar: (
-          <LocationTreeSidebar
-            sectionKey={activeTreeSection}
-            rootLocation={currentRoot}
-            loading={sectionRootsQuery.isLoading}
-            selectedLocation={currentSelected}
-            onSelectLocation={(loc) => {
-              setSelectedBySection((prev) => ({ ...prev, [activeTreeSection]: loc }));
-              setActiveNav(activeTreeSection);
+    <>
+      {adminDesignId === 'admin_design' ? (
+        <div
+          style={{
+            padding: '0.45rem 1.25rem',
+            background: '#1e1b4b',
+            color: '#ffffff',
+            fontSize: '0.82rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>
+            Thème actif : <strong>Core Admin (défaut intact)</strong> —{' '}
+            <code>core.admin → core.default</code>
+          </span>
+          <button
+            type="button"
+            onClick={() => onSwitchAdminDesign('admin_modern_design')}
+            style={{
+              padding: '0.25rem 0.65rem',
+              borderRadius: '0.25rem',
+              border: '1px solid #ffffff',
+              background: '#ffffff',
+              color: '#1e1b4b',
+              fontWeight: 600,
+              cursor: 'pointer',
             }}
-          />
-        ),
-        children: isTreeSection(activeNav) ? (
-          <LocationWorkspacePanel
-            sectionKey={activeNav}
-            rootLocation={currentRoot}
-            selectedLocation={currentSelected}
-            fieldUiRegistry={fieldUiRegistry}
-          />
-        ) : activeNav === 'sites' ? (
-          <SitesAndDesignsPanel />
-        ) : activeNav === 'content-types' ? (
-          <ContentTypesPanel />
-        ) : activeNav === 'rbac' ? (
-          <RbacPanel />
-        ) : activeNav === 'audit' ? (
-          <AuditLogsPanel />
-        ) : (
-          <MfaSecurityPanel
-            mfaEnabled={user.mfaEnabled}
-            onMfaActivated={() => onUpdateUser({ ...user, mfaEnabled: true })}
-          />
-        ),
-      }}
-    />
+          >
+            Revenir au thème Admin Moderne (RGAA AA + Dark Mode)
+          </button>
+        </div>
+      ) : null}
+
+      <SlotRenderer
+        slotKey="layout.admin.shell"
+        slotProps={{
+          title: 'TheCmsProject Admin',
+          userEmail: user.email,
+          mfaEnabled: user.mfaEnabled,
+          activeNav,
+          onNavigate: handleNavigate,
+          onLogout: () => void onLogout(),
+          colorScheme,
+          onToggleColorScheme,
+          adminDesignId,
+          onSwitchAdminDesign,
+          sidebar: (
+            <LocationTreeSidebar
+              sectionKey={activeTreeSection}
+              rootLocation={currentRoot}
+              loading={sectionRootsQuery.isLoading}
+              selectedLocation={currentSelected}
+              onSelectLocation={(loc) => {
+                setSelectedBySection((prev) => ({ ...prev, [activeTreeSection]: loc }));
+                setActiveNav(activeTreeSection);
+              }}
+            />
+          ),
+          children: isTreeSection(activeNav) ? (
+            <LocationWorkspacePanel
+              sectionKey={activeNav}
+              rootLocation={currentRoot}
+              selectedLocation={currentSelected}
+              fieldUiRegistry={fieldUiRegistry}
+            />
+          ) : activeNav === 'sites' ? (
+            <SitesAndDesignsPanel />
+          ) : activeNav === 'content-types' ? (
+            <ContentTypesPanel />
+          ) : activeNav === 'rbac' ? (
+            <RbacPanel />
+          ) : activeNav === 'audit' ? (
+            <AuditLogsPanel />
+          ) : (
+            <MfaSecurityPanel
+              mfaEnabled={user.mfaEnabled}
+              onMfaActivated={() => onUpdateUser({ ...user, mfaEnabled: true })}
+            />
+          ),
+        }}
+      />
+    </>
   );
 }
 
@@ -128,13 +225,49 @@ function AuthenticatedAdminShell({
 export function App(): ReactElement {
   const [user, setUser] = useState<AdminSessionUser | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
+  const [colorScheme, setColorScheme] = useState<AdminColorScheme>(readInitialColorScheme);
+  const [adminDesignId, setAdminDesignId] = useState<'admin_modern_design' | 'admin_design'>(
+    readInitialAdminDesign,
+  );
 
   const themeRegistry = useMemo(() => {
     const reg = new ThemeRegistry();
     reg.register(coreDefaultTheme);
     reg.register(coreAdminTheme);
+    reg.register(coreAdminModernTheme);
     return reg;
   }, []);
+
+  const activeDesign =
+    adminDesignId === 'admin_design' ? ADMIN_DEFAULT_DESIGN : ADMIN_MODERN_DESIGN;
+
+  const handleToggleColorScheme = (): void => {
+    setColorScheme((prev) => {
+      const next: AdminColorScheme = prev === 'dark' ? 'light' : 'dark';
+      try {
+        // Préférence visuelle non sensible uniquement (jamais de token/secret en localStorage)
+        window.localStorage.setItem('cms_ui_color_scheme', next);
+      } catch {
+        // Ignorer si le stockage local est bloqué
+      }
+      return next;
+    });
+  };
+
+  const handleSwitchAdminDesign = (next: 'admin_modern_design' | 'admin_design'): void => {
+    setAdminDesignId(next);
+    try {
+      window.localStorage.setItem('cms_ui_admin_design', next);
+    } catch {
+      // Ignorer si le stockage local est bloqué
+    }
+  };
+
+  useEffect(() => {
+    if (!user && !bootstrapping) {
+      document.title = 'Connexion — Back-office TheCmsProject';
+    }
+  }, [user, bootstrapping]);
 
   useEffect(() => {
     let active = true;
@@ -161,17 +294,42 @@ export function App(): ReactElement {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider registry={themeRegistry} design={ADMIN_DESIGN}>
-        {bootstrapping ? (
-          <div style={{ padding: '2rem', fontFamily: 'var(--cms-font-sans)' }}>
-            Vérification de la session…
-          </div>
-        ) : !user ? (
-          <LoginScreen onAuthenticated={setUser} />
-        ) : (
-          <AuthenticatedAdminShell user={user} onUpdateUser={setUser} onLogout={handleLogout} />
-        )}
-      </ThemeProvider>
+      <div data-cms-color-scheme={colorScheme}>
+        <ThemeProvider registry={themeRegistry} design={activeDesign}>
+          {bootstrapping ? (
+            <main
+              role="status"
+              aria-live="polite"
+              style={{
+                minHeight: '100vh',
+                display: 'grid',
+                placeItems: 'center',
+                background: 'var(--cms-color-background)',
+                color: 'var(--cms-color-text)',
+                fontFamily: 'var(--cms-font-sans)',
+              }}
+            >
+              Vérification de la session…
+            </main>
+          ) : !user ? (
+            <LoginScreen
+              colorScheme={colorScheme}
+              onToggleColorScheme={handleToggleColorScheme}
+              onAuthenticated={setUser}
+            />
+          ) : (
+            <AuthenticatedAdminShell
+              user={user}
+              colorScheme={colorScheme}
+              onToggleColorScheme={handleToggleColorScheme}
+              adminDesignId={adminDesignId}
+              onSwitchAdminDesign={handleSwitchAdminDesign}
+              onUpdateUser={setUser}
+              onLogout={handleLogout}
+            />
+          )}
+        </ThemeProvider>
+      </div>
     </QueryClientProvider>
   );
 }

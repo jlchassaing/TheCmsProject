@@ -1,14 +1,23 @@
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useId, useState, type FormEvent, type ReactElement } from 'react';
 import { adminApi, ApiProblemError, type AdminSessionUser } from '../../api/client';
+import type { AdminColorScheme } from '../../themes/modern-admin-theme';
 
 /**
- * Écran de connexion sécurisée du Back-office (Argon2id + 2FA TOTP optionnelle).
+ * Écran de connexion sécurisée du Back-office (Argon2id + 2FA TOTP optionnelle),
+ * conforme RGAA 4.1 AA (labels associés, `autocomplete`, `role="alert"`, bascule Dark Mode).
  */
 export function LoginScreen({
+  colorScheme = 'light',
+  onToggleColorScheme,
   onAuthenticated,
 }: {
+  readonly colorScheme?: AdminColorScheme;
+  readonly onToggleColorScheme?: () => void;
   readonly onAuthenticated: (user: AdminSessionUser) => void;
 }): ReactElement {
+  const emailId = useId();
+  const passwordId = useId();
+  const totpId = useId();
   const [email, setEmail] = useState('admin@cms.local');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
@@ -35,108 +44,116 @@ export function LoginScreen({
 
   return (
     <main
+      id="admin-main-content"
       style={{
         minHeight: '100vh',
         display: 'grid',
         placeItems: 'center',
+        padding: '1.5rem',
         background: 'var(--cms-color-background)',
+        color: 'var(--cms-color-text)',
         fontFamily: 'var(--cms-font-sans)',
       }}
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
+        aria-describedby="login-help-text"
         style={{
           width: '100%',
-          maxWidth: '24rem',
+          maxWidth: '26rem',
           padding: '2rem',
           background: 'var(--cms-color-surface)',
           border: '1px solid var(--cms-color-border)',
           borderRadius: 'var(--cms-radius-lg)',
+          boxShadow: 'var(--cms-shadow-md)',
           display: 'grid',
           gap: '1rem',
         }}
       >
-        <h1 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--cms-color-primary)' }}>
-          TheCmsProject — Admin
-        </h1>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.5rem',
+          }}
+        >
+          <h1 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--cms-color-primary)' }}>
+            TheCmsProject — Admin
+          </h1>
+          {onToggleColorScheme ? (
+            <button
+              type="button"
+              aria-pressed={colorScheme === 'dark'}
+              aria-label={colorScheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              onClick={onToggleColorScheme}
+            >
+              <span aria-hidden="true">{colorScheme === 'dark' ? '☀️' : '🌙'}</span>
+              <span>{colorScheme === 'dark' ? 'Clair' : 'Sombre'}</span>
+            </button>
+          ) : null}
+        </div>
+
+        <p
+          id="login-help-text"
+          style={{ margin: 0, fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}
+        >
+          Les champs marqués d&apos;un astérisque (<span aria-hidden="true">*</span>) sont
+          obligatoires.
+        </p>
+
         {error ? (
-          <div
-            role="alert"
-            style={{
-              padding: '0.65rem',
-              borderRadius: 'var(--cms-radius-sm)',
-              background: '#fee2e2',
-              color: '#991b1b',
-              fontSize: '0.875rem',
-            }}
-          >
+          <div role="alert" aria-live="assertive" className="cms-status-banner cms-status-error">
+            <span aria-hidden="true">⚠ </span>
             {error}
           </div>
         ) : null}
 
-        <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-          Adresse e-mail
+        <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+          <label htmlFor={emailId}>
+            Adresse e-mail <span aria-hidden="true">*</span>
+          </label>
           <input
+            id={emailId}
             type="email"
             required
+            aria-required="true"
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            style={{
-              padding: '0.5rem',
-              borderRadius: 'var(--cms-radius-sm)',
-              border: '1px solid var(--cms-color-border)',
-            }}
           />
-        </label>
+        </div>
 
-        <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-          Mot de passe
+        <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+          <label htmlFor={passwordId}>
+            Mot de passe <span aria-hidden="true">*</span>
+          </label>
           <input
+            id={passwordId}
             type="password"
             required
+            aria-required="true"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            style={{
-              padding: '0.5rem',
-              borderRadius: 'var(--cms-radius-sm)',
-              border: '1px solid var(--cms-color-border)',
-            }}
           />
-        </label>
+        </div>
 
-        <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-          Code 2FA TOTP (si activée)
+        <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+          <label htmlFor={totpId}>Code 2FA TOTP (optionnel si 2FA non activée)</label>
           <input
+            id={totpId}
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
             placeholder="123456"
             value={totpCode}
             onChange={(e) => setTotpCode(e.target.value)}
-            style={{
-              padding: '0.5rem',
-              borderRadius: 'var(--cms-radius-sm)',
-              border: '1px solid var(--cms-color-border)',
-            }}
           />
-        </label>
+        </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          style={{
-            padding: '0.65rem',
-            borderRadius: 'var(--cms-radius-sm)',
-            border: 'none',
-            background: 'var(--cms-color-primary)',
-            color: '#ffffff',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          {loading ? 'Connexion…' : 'Se connecter'}
+        <button type="submit" disabled={loading} className="cms-btn-primary">
+          {loading ? 'Connexion en cours…' : 'Se connecter'}
         </button>
       </form>
     </main>

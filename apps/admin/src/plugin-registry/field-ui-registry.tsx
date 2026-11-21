@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
+import { lazy, Suspense, useId, type ComponentType, type ReactElement } from 'react';
 import type { RichTextFieldSettings } from '@cms/richtext-ckeditor';
 import type { FieldDefinitionDto } from '@cms/shared-types';
 import { ThemeErrorBoundary } from '@cms/theme-engine';
@@ -11,6 +11,8 @@ const LazyCkEditorField = lazy(async () => {
 
 /** Props standard de tout composant d'édition enregistré dans `FieldTypeUiRegistry`. */
 export interface FieldInputProps {
+  /** Identifiant HTML unique reliant explicitement `<label htmlFor>` et le champ (RGAA 11.1). */
+  readonly inputId: string;
   readonly definition: FieldDefinitionDto;
   readonly value: unknown;
   readonly onChange: (next: unknown) => void;
@@ -26,10 +28,13 @@ const inputStyle = {
   boxSizing: 'border-box' as const,
 };
 
-function TextInput({ value, onChange }: FieldInputProps): ReactElement {
+function TextInput({ inputId, definition, value, onChange }: FieldInputProps): ReactElement {
   return (
     <input
-      type="text"
+      id={inputId}
+      type={definition.fieldType === 'core.email' ? 'email' : 'text'}
+      required={definition.isRequired}
+      aria-required={definition.isRequired || undefined}
       style={inputStyle}
       value={typeof value === 'string' ? value : ''}
       onChange={(e) => onChange(e.target.value)}
@@ -37,10 +42,13 @@ function TextInput({ value, onChange }: FieldInputProps): ReactElement {
   );
 }
 
-function TextareaInput({ value, onChange }: FieldInputProps): ReactElement {
+function TextareaInput({ inputId, definition, value, onChange }: FieldInputProps): ReactElement {
   return (
     <textarea
+      id={inputId}
       rows={4}
+      required={definition.isRequired}
+      aria-required={definition.isRequired || undefined}
       style={inputStyle}
       value={typeof value === 'string' ? value : ''}
       onChange={(e) => onChange(e.target.value)}
@@ -50,7 +58,13 @@ function TextareaInput({ value, onChange }: FieldInputProps): ReactElement {
 
 function RichTextInput({ definition, value, onChange }: FieldInputProps): ReactElement {
   return (
-    <Suspense fallback={<div style={{ padding: '0.75rem' }}>Chargement de CKEditor 5…</div>}>
+    <Suspense
+      fallback={
+        <div role="status" style={{ padding: '0.75rem' }}>
+          Chargement de CKEditor 5…
+        </div>
+      }
+    >
       <LazyCkEditorField
         value={typeof value === 'string' ? value : ''}
         onChange={(html) => onChange(html)}
@@ -60,12 +74,15 @@ function RichTextInput({ definition, value, onChange }: FieldInputProps): ReactE
   );
 }
 
-function NumberInput({ definition, value, onChange }: FieldInputProps): ReactElement {
+function NumberInput({ inputId, definition, value, onChange }: FieldInputProps): ReactElement {
   const isInt = definition.fieldType === 'core.integer';
   return (
     <input
+      id={inputId}
       type="number"
       step={isInt ? 1 : 'any'}
+      required={definition.isRequired}
+      aria-required={definition.isRequired || undefined}
       style={inputStyle}
       value={typeof value === 'number' ? value : ''}
       onChange={(e) => {
@@ -76,16 +93,24 @@ function NumberInput({ definition, value, onChange }: FieldInputProps): ReactEle
   );
 }
 
-function BooleanInput({ value, onChange }: FieldInputProps): ReactElement {
+function BooleanInput({ inputId, value, onChange }: FieldInputProps): ReactElement {
   return (
-    <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+    <input
+      id={inputId}
+      type="checkbox"
+      checked={value === true}
+      onChange={(e) => onChange(e.target.checked)}
+    />
   );
 }
 
-function DateInput({ value, onChange }: FieldInputProps): ReactElement {
+function DateInput({ inputId, definition, value, onChange }: FieldInputProps): ReactElement {
   return (
     <input
+      id={inputId}
       type="date"
+      required={definition.isRequired}
+      aria-required={definition.isRequired || undefined}
       style={inputStyle}
       value={typeof value === 'string' ? value : ''}
       onChange={(e) => onChange(e.target.value)}
@@ -93,9 +118,10 @@ function DateInput({ value, onChange }: FieldInputProps): ReactElement {
   );
 }
 
-function ColorInput({ value, onChange }: FieldInputProps): ReactElement {
+function ColorInput({ inputId, value, onChange }: FieldInputProps): ReactElement {
   return (
     <input
+      id={inputId}
       type="color"
       value={typeof value === 'string' && value.startsWith('#') ? value : '#1d4ed8'}
       onChange={(e) => onChange(e.target.value)}
@@ -103,7 +129,7 @@ function ColorInput({ value, onChange }: FieldInputProps): ReactElement {
   );
 }
 
-function UrlInput({ value, onChange }: FieldInputProps): ReactElement {
+function UrlInput({ inputId, definition, value, onChange }: FieldInputProps): ReactElement {
   const current =
     value && typeof value === 'object'
       ? (value as { href?: string; label?: string; openInNewTab?: boolean })
@@ -111,7 +137,11 @@ function UrlInput({ value, onChange }: FieldInputProps): ReactElement {
   return (
     <div style={{ display: 'grid', gap: '0.4rem' }}>
       <input
+        id={inputId}
         type="url"
+        aria-label="Adresse URL"
+        required={definition.isRequired}
+        aria-required={definition.isRequired || undefined}
         placeholder="https://example.com ou /chemin-interne"
         style={inputStyle}
         value={current.href ?? ''}
@@ -125,6 +155,7 @@ function UrlInput({ value, onChange }: FieldInputProps): ReactElement {
       />
       <input
         type="text"
+        aria-label="Libellé optionnel du lien"
         placeholder="Libellé optionnel"
         style={inputStyle}
         value={current.label ?? ''}
@@ -141,9 +172,10 @@ function UrlInput({ value, onChange }: FieldInputProps): ReactElement {
   );
 }
 
-function JsonFallbackInput({ value, onChange }: FieldInputProps): ReactElement {
+function JsonFallbackInput({ inputId, value, onChange }: FieldInputProps): ReactElement {
   return (
     <textarea
+      id={inputId}
       rows={3}
       style={{ ...inputStyle, fontFamily: 'var(--cms-font-mono)' }}
       value={typeof value === 'string' ? value : JSON.stringify(value ?? '', null, 2)}
@@ -205,15 +237,19 @@ export function DynamicFieldInput({
   readonly value: unknown;
   readonly onChange: (next: unknown) => void;
 }): ReactElement {
+  const inputId = useId();
   const InputComponent = registry.getInput(definition.fieldType);
   const label = definition.label['fr-FR'] ?? definition.identifier;
 
   return (
     <div style={{ display: 'grid', gap: '0.35rem' }}>
-      <label style={{ fontWeight: 600, fontSize: '0.875rem' }}>
+      <label htmlFor={inputId} style={{ fontWeight: 600, fontSize: '0.875rem' }}>
         {label}
         {definition.isRequired ? (
-          <span style={{ color: 'var(--cms-color-danger)' }}> *</span>
+          <span aria-hidden="true" style={{ color: 'var(--cms-color-danger)' }}>
+            {' '}
+            *
+          </span>
         ) : null}{' '}
         <small style={{ fontWeight: 400, color: 'var(--cms-color-muted)' }}>
           ({definition.fieldType})
@@ -221,12 +257,17 @@ export function DynamicFieldInput({
       </label>
       <ThemeErrorBoundary
         fallback={
-          <div style={{ color: 'var(--cms-color-danger)', fontSize: '0.875rem' }}>
+          <div role="alert" style={{ color: 'var(--cms-color-danger)', fontSize: '0.875rem' }}>
             Erreur de rendu sur le widget {definition.fieldType}.
           </div>
         }
       >
-        <InputComponent definition={definition} value={value} onChange={onChange} />
+        <InputComponent
+          inputId={inputId}
+          definition={definition}
+          value={value}
+          onChange={onChange}
+        />
       </ThemeErrorBoundary>
     </div>
   );

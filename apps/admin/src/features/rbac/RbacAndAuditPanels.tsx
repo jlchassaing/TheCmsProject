@@ -99,7 +99,11 @@ export function RbacPanel(): ReactElement {
       <h2 style={{ margin: 0 }}>
         Utilisateurs, Groupes (`/1/2/`) &amp; Rôles (Modules / Fonctions)
       </h2>
-      {feedback ? <p style={{ fontWeight: 600 }}>{feedback}</p> : null}
+      {feedback ? (
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-info">
+          {feedback}
+        </div>
+      ) : null}
 
       <section>
         <h3>Groupes d&apos;utilisateurs dans l&apos;arbre ({groupsQuery.data?.length ?? 0})</h3>
@@ -292,7 +296,11 @@ export function AuditLogsPanel(): ReactElement {
     <div style={{ display: 'grid', gap: '1rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2 style={{ margin: 0 }}>Journal d&apos;audit (append-only)</h2>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <select
+          aria-label="Filtrer les journaux d’audit par statut"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
           <option value="">Tous statuts</option>
           <option value="SUCCESS">SUCCESS</option>
           <option value="DENIED">DENIED</option>
@@ -301,13 +309,18 @@ export function AuditLogsPanel(): ReactElement {
       </div>
 
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+        <caption
+          style={{ textAlign: 'left', marginBottom: '0.5rem', color: 'var(--cms-color-muted)' }}
+        >
+          Historique immuable des opérations sensibles enregistrées par le CMS
+        </caption>
         <thead>
           <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--cms-color-border)' }}>
-            <th>Date (UTC)</th>
-            <th>Action</th>
-            <th>Cible</th>
-            <th>Statut</th>
-            <th>IP</th>
+            <th scope="col">Date (UTC)</th>
+            <th scope="col">Action</th>
+            <th scope="col">Cible</th>
+            <th scope="col">Statut</th>
+            <th scope="col">IP</th>
           </tr>
         </thead>
         <tbody>

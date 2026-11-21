@@ -91,7 +91,11 @@ export function SitesAndDesignsPanel(): ReactElement {
   return (
     <div style={{ display: 'grid', gap: '1.5rem' }}>
       <h2 style={{ margin: 0 }}>Sites (Multi-sites), Designs hiérarchiques &amp; Plugins</h2>
-      {feedback ? <p style={{ fontWeight: 600 }}>{feedback}</p> : null}
+      {feedback ? (
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-info">
+          {feedback}
+        </div>
+      ) : null}
 
       <section>
         <h3>Sites configurés ({sitesQuery.data?.length ?? 0})</h3>

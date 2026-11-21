@@ -282,6 +282,9 @@ export function ContentLifecyclePanels({
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       {feedback ? (
         <div
+          role="status"
+          aria-live="polite"
+          className="cms-status-banner cms-status-success"
           style={{
             padding: '0.65rem 1rem',
             borderRadius: 'var(--cms-radius-sm)',
@@ -328,6 +331,7 @@ export function ContentLifecyclePanels({
           <input
             type="file"
             required
+            aria-label="Fichier média à téléverser"
             accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,video/mp4,video/webm"
             onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)}
           />
@@ -396,21 +400,16 @@ export function ContentLifecyclePanels({
                 <button
                   key={lang}
                   type="button"
+                  aria-pressed={selectedLang === lang}
+                  className={selectedLang === lang ? 'cms-btn-primary' : undefined}
                   onClick={() => setSelectedLang(lang)}
-                  style={{
-                    padding: '0.25rem 0.65rem',
-                    fontWeight: selectedLang === lang ? 700 : 400,
-                    background: selectedLang === lang ? '#e0e7ff' : 'transparent',
-                    border: '1px solid var(--cms-color-border)',
-                    borderRadius: 'var(--cms-radius-sm)',
-                    cursor: 'pointer',
-                  }}
                 >
                   {lang}
                 </button>
               ))}
               <input
                 type="text"
+                aria-label="Code d’une autre langue (ex. de-DE)"
                 placeholder="Autre langue (ex. de-DE)"
                 value={customLangInput}
                 onChange={(e) => setCustomLangInput(e.target.value)}
@@ -501,6 +500,7 @@ export function ContentLifecyclePanels({
               >
                 <input
                   type="text"
+                  aria-label="Commentaire de revue ou de rejet"
                   placeholder="Commentaire de revue / rejet…"
                   value={workflowComment}
                   onChange={(e) => setWorkflowComment(e.target.value)}
@@ -617,7 +617,11 @@ export function ContentLifecyclePanels({
           onSubmit={(e) => void handleSetAlias(e)}
           style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}
         >
-          <select value={aliasLang} onChange={(e) => setAliasLang(e.target.value)}>
+          <select
+            aria-label="Langue de l’URL canonique"
+            value={aliasLang}
+            onChange={(e) => setAliasLang(e.target.value)}
+          >
             {availableLanguages.map((lang) => (
               <option key={`alias-${lang}`} value={lang}>
                 {lang}
@@ -626,6 +630,7 @@ export function ContentLifecyclePanels({
           </select>
           <input
             type="text"
+            aria-label="Chemin URL canonique"
             placeholder="/mon-url-canonique"
             value={aliasPath}
             onChange={(e) => setAliasPath(e.target.value)}

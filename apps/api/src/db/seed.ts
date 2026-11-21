@@ -116,12 +116,27 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
       },
       {
         identifier: 'admin_design',
-        name: { 'fr-FR': 'Design Back-office', 'en-US': 'Admin Design' },
+        name: { 'fr-FR': 'Design Back-office (Défaut)', 'en-US': 'Admin Design (Default)' },
         description: { 'fr-FR': 'Design du Back-office étendant core.default via core.admin.' },
         target: 'admin',
         themes: ['core.admin', 'core.default'],
         tokenOverrides: {},
         isSystem: true,
+      },
+      {
+        identifier: 'admin_modern_design',
+        name: {
+          'fr-FR': 'Design Back-office Moderne (RGAA AA + Dark Mode)',
+          'en-US': 'Modern Admin Design (RGAA AA + Dark Mode)',
+        },
+        description: {
+          'fr-FR':
+            'Thème enfant core.admin-modern étendant core.admin et core.default avec Dark Mode et critères RGAA AA.',
+        },
+        target: 'admin',
+        themes: ['core.admin-modern', 'core.admin', 'core.default'],
+        tokenOverrides: {},
+        isSystem: false,
       },
     ])
     .onConflictDoNothing({ target: designs.identifier });

@@ -66,11 +66,13 @@ function LocationTreeNode({
   return (
     <div style={{ marginLeft: relativeIndent > 0 ? '0.85rem' : 0 }}>
       <div
+        className="cms-tree-row"
+        data-selected={isSelected ? 'true' : 'false'}
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: '0.35rem',
-          padding: '0.25rem 0.4rem',
+          padding: '0.2rem 0.35rem',
           borderRadius: 'var(--cms-radius-sm)',
           background: isSelected ? '#e0e7ff' : 'transparent',
         }}
@@ -78,7 +80,13 @@ function LocationTreeNode({
         {isContainer ? (
           <button
             type="button"
-            aria-label={expanded ? 'Replier' : 'Déplier'}
+            className="cms-tree-toggle"
+            aria-expanded={expanded}
+            aria-label={
+              expanded
+                ? `Replier ${location.contentName ?? location.pathString}`
+                : `Déplier ${location.contentName ?? location.pathString}`
+            }
             onClick={() => setExpanded((prev) => !prev)}
             style={{
               border: 'none',
@@ -87,7 +95,7 @@ function LocationTreeNode({
               width: '1.25rem',
             }}
           >
-            {expanded ? '▾' : '▸'}
+            <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
           </button>
         ) : (
           <span
@@ -104,6 +112,8 @@ function LocationTreeNode({
         )}
         <button
           type="button"
+          className="cms-tree-node-btn"
+          aria-current={isSelected ? 'location' : undefined}
           onClick={() => onSelect(location)}
           style={{
             border: 'none',
@@ -111,7 +121,7 @@ function LocationTreeNode({
             cursor: 'pointer',
             textAlign: 'left',
             fontWeight: isSelected ? 600 : 400,
-            opacity: location.invisible ? 0.55 : 1,
+            opacity: location.invisible ? 0.65 : 1,
             fontSize: '0.875rem',
           }}
         >
@@ -348,6 +358,9 @@ export function LocationWorkspacePanel({
 
       {feedback ? (
         <div
+          role="status"
+          aria-live="polite"
+          className="cms-status-banner cms-status-info"
           style={{
             padding: '0.65rem 1rem',
             borderRadius: 'var(--cms-radius-sm)',
@@ -399,6 +412,7 @@ export function LocationWorkspacePanel({
               </button>
               <input
                 type="text"
+                aria-label="UUID publicId de la Location parente cible"
                 placeholder="UUID publicId parent cible…"
                 value={targetParentId}
                 onChange={(e) => setTargetParentId(e.target.value)}

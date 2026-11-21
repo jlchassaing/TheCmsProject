@@ -1,0 +1,482 @@
+/* =============================================================================
+ * Thème Admin Moderne RGAA 4.1 Niveau AA (2 étoiles) + Mode Clair / Mode Sombre
+ * Scopé sur [data-cms-design="admin_modern_design"] afin de préserver intégralement
+ * les thèmes core.default et core.admin par défaut.
+ * ============================================================================= */
+
+/* --- Tokens Mode Clair (contrastes >= 7:1 texte, >= 4.5:1 muted & boutons, >= 3:1 bordures) --- */
+[data-cms-design='admin_modern_design'] {
+  --cms-color-background: #f1f5f9 !important;
+  --cms-color-surface: #ffffff !important;
+  --cms-color-surface-subtle: #f8fafc;
+  --cms-color-text: #0f172a !important;
+  --cms-color-muted: #475569 !important;
+  --cms-color-primary: #3730a3 !important; /* Indigo 800 — contraste 9.4:1 avec #ffffff */
+  --cms-color-primary-hover: #312e81;
+  --cms-on-primary: #ffffff;
+  --cms-color-border: #94a3b8 !important; /* Contraste non-textuel >= 3:1 sur #ffffff */
+  --cms-input-bg: #ffffff;
+  --cms-input-border: #64748b; /* Contraste 4.6:1 sur #ffffff */
+  --cms-btn-secondary-bg: #ffffff;
+  --cms-btn-secondary-hover: #e2e8f0;
+  --cms-btn-secondary-text: #0f172a;
+  --cms-selected-bg: #e0e7ff;
+  --cms-selected-text: #1e1b4b;
+  --cms-focus-ring: #0369a1;
+  --cms-focus-offset-bg: #ffffff;
+  --cms-badge-ok-bg: #dcfce7;
+  --cms-badge-ok-text: #14532d;
+  --cms-badge-warn-bg: #fef3c7;
+  --cms-badge-warn-text: #78350f;
+  --cms-badge-err-bg: #fee2e2;
+  --cms-badge-err-text: #7f1d1d;
+  --cms-badge-info-bg: #e0f2fe;
+  --cms-badge-info-text: #0c4a6e;
+  --cms-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --cms-shadow-md: 0 8px 24px -12px rgba(15, 23, 42, 0.18);
+  --cms-radius-sm: 0.45rem !important;
+  --cms-radius-md: 0.7rem !important;
+  --cms-radius-lg: 0.9rem !important;
+  color-scheme: light;
+}
+
+/* --- Tokens Mode Sombre (contrastes >= 11:1 texte, >= 7.8:1 boutons primaires, >= 3.9:1 bordures) --- */
+[data-cms-color-scheme='dark'] [data-cms-design='admin_modern_design'],
+[data-cms-color-scheme='dark'][data-cms-design='admin_modern_design'] {
+  --cms-color-background: #0b1120 !important;
+  --cms-color-surface: #111827 !important;
+  --cms-color-surface-subtle: #1e293b;
+  --cms-color-text: #f8fafc !important;
+  --cms-color-muted: #cbd5e1 !important; /* Contraste 11.5:1 sur #111827 */
+  --cms-color-primary: #818cf8 !important; /* Indigo 400 — contraste 7.8:1 avec #0b1120 */
+  --cms-color-primary-hover: #a5b4fc;
+  --cms-on-primary: #0b1120;
+  --cms-color-border: #475569 !important;
+  --cms-input-bg: #0f172a;
+  --cms-input-border: #64748b; /* Contraste 3.9:1 sur #0f172a */
+  --cms-btn-secondary-bg: #1e293b;
+  --cms-btn-secondary-hover: #334155;
+  --cms-btn-secondary-text: #f8fafc;
+  --cms-selected-bg: #312e81;
+  --cms-selected-text: #eef2ff;
+  --cms-focus-ring: #fbbf24; /* Ambre haute visibilité 11:1 sur fond sombre */
+  --cms-focus-offset-bg: #0b1120;
+  --cms-badge-ok-bg: #064e3b;
+  --cms-badge-ok-text: #d1fae5;
+  --cms-badge-warn-bg: #78350f;
+  --cms-badge-warn-text: #fef3c7;
+  --cms-badge-err-bg: #7f1d1d;
+  --cms-badge-err-text: #fee2e2;
+  --cms-badge-info-bg: #0c4a6e;
+  --cms-badge-info-text: #e0f2fe;
+  --cms-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --cms-shadow-md: 0 12px 28px -10px rgba(0, 0, 0, 0.65);
+  color-scheme: dark;
+}
+
+/* --- Base & Typographie accessible --- */
+body {
+  margin: 0;
+}
+
+[data-cms-design='admin_modern_design'] {
+  color: var(--cms-color-text);
+  background: var(--cms-color-background);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-cms-design='admin_modern_design'] *,
+[data-cms-design='admin_modern_design'] *::before,
+[data-cms-design='admin_modern_design'] *::after {
+  box-sizing: border-box;
+}
+
+/* --- RGAA 12.7 : Liens d'évitement visibles au focus clavier --- */
+.cms-skip-links {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.cms-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0.6rem 1rem;
+  background: var(--cms-color-primary);
+  color: var(--cms-on-primary);
+  font-weight: 700;
+  border-radius: var(--cms-radius-sm);
+  text-decoration: none;
+}
+
+.cms-skip-link:focus {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  outline: 3px solid var(--cms-focus-ring);
+  outline-offset: 2px;
+}
+
+/* --- RGAA 10.7 : Anneau de focus haute visibilité sur tout élément interactif --- */
+[data-cms-design='admin_modern_design']
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--cms-focus-ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* --- Shell moderne Admin --- */
+.cms-admin-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--cms-color-background);
+  color: var(--cms-color-text);
+  font-family: var(--cms-font-sans);
+}
+
+.cms-admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--cms-color-surface);
+  border-bottom: 1px solid var(--cms-color-border);
+  box-shadow: var(--cms-shadow-sm);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.cms-admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 800;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  color: var(--cms-color-primary);
+}
+
+.cms-admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.cms-admin-body {
+  display: grid;
+  grid-template-columns: minmax(260px, 310px) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.cms-admin-sidebar {
+  background: var(--cms-color-surface);
+  border-right: 1px solid var(--cms-color-border);
+  padding: 1.15rem;
+  overflow-y: auto;
+}
+
+.cms-admin-main {
+  padding: 1.5rem 1.75rem;
+  overflow-y: auto;
+  max-width: 100%;
+}
+
+.cms-admin-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 1.25rem;
+  background: var(--cms-color-surface);
+  border-top: 1px solid var(--cms-color-border);
+  font-size: 0.8rem;
+  color: var(--cms-color-muted);
+}
+
+/* --- RGAA 10.4 : Responsive & Zoom 200 % sans perte de contenu ni scroll horizontal --- */
+@media (max-width: 960px) {
+  .cms-admin-body {
+    grid-template-columns: 1fr;
+  }
+
+  .cms-admin-sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--cms-color-border);
+  }
+
+  .cms-admin-main {
+    padding: 1.1rem;
+  }
+}
+
+/* --- Style global de TOUS les boutons dans le thème Admin Moderne --- */
+[data-cms-design='admin_modern_design'] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.35rem;
+  padding: 0.45rem 0.9rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--cms-btn-secondary-text);
+  background: var(--cms-btn-secondary-bg);
+  border: 1.5px solid var(--cms-input-border);
+  border-radius: var(--cms-radius-sm);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 80ms ease;
+}
+
+[data-cms-design='admin_modern_design'] button:hover:not(:disabled) {
+  background: var(--cms-btn-secondary-hover);
+  border-color: var(--cms-color-primary);
+}
+
+[data-cms-design='admin_modern_design'] button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+[data-cms-design='admin_modern_design'] button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Boutons primaires & soumission de formulaires */
+[data-cms-design='admin_modern_design'] button[type='submit'],
+[data-cms-design='admin_modern_design'] .cms-btn-primary,
+[data-cms-design='admin_modern_design'] .cms-nav-btn[aria-current='page'] {
+  background: var(--cms-color-primary) !important;
+  color: var(--cms-on-primary) !important;
+  border-color: var(--cms-color-primary) !important;
+  box-shadow: var(--cms-shadow-sm);
+}
+
+[data-cms-design='admin_modern_design'] button[type='submit']:hover:not(:disabled),
+[data-cms-design='admin_modern_design'] .cms-btn-primary:hover:not(:disabled),
+[data-cms-design='admin_modern_design'] .cms-nav-btn[aria-current='page']:hover:not(:disabled) {
+  background: var(--cms-color-primary-hover) !important;
+  border-color: var(--cms-color-primary-hover) !important;
+}
+
+/* Boutons discrets dans l'arborescence */
+[data-cms-design='admin_modern_design'] .cms-tree-toggle {
+  min-height: 1.85rem;
+  min-width: 1.85rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+[data-cms-design='admin_modern_design'] .cms-tree-node-btn {
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
+  border-color: transparent;
+  background: transparent;
+  justify-content: flex-start;
+  flex: 1;
+  font-weight: 500;
+}
+
+[data-cms-design='admin_modern_design'] .cms-tree-row[data-selected='true'] {
+  background: var(--cms-selected-bg) !important;
+  color: var(--cms-selected-text);
+  border-radius: var(--cms-radius-sm);
+}
+
+[data-cms-design='admin_modern_design'] .cms-tree-row[data-selected='true'] .cms-tree-node-btn {
+  color: var(--cms-selected-text);
+  font-weight: 700;
+}
+
+/* --- Style global de TOUS les champs de formulaire (RGAA AA) --- */
+[data-cms-design='admin_modern_design']
+  :is(
+    input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']),
+    select,
+    textarea
+  ) {
+  min-height: 2.45rem;
+  padding: 0.5rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--cms-color-text) !important;
+  background: var(--cms-input-bg) !important;
+  border: 1.5px solid var(--cms-input-border) !important;
+  border-radius: var(--cms-radius-sm) !important;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+[data-cms-design='admin_modern_design'] :is(input, select, textarea):hover:not(:disabled) {
+  border-color: var(--cms-color-primary) !important;
+}
+
+[data-cms-design='admin_modern_design'] :is(input, textarea)::placeholder {
+  color: var(--cms-color-muted);
+  opacity: 0.9;
+}
+
+[data-cms-design='admin_modern_design'] input[type='checkbox'],
+[data-cms-design='admin_modern_design'] input[type='radio'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--cms-color-primary);
+  cursor: pointer;
+}
+
+[data-cms-design='admin_modern_design'] input[type='file'] {
+  font-size: 0.875rem;
+  color: var(--cms-color-text);
+}
+
+[data-cms-design='admin_modern_design'] input[type='file']::file-selector-button {
+  min-height: 2.25rem;
+  padding: 0.4rem 0.85rem;
+  margin-right: 0.75rem;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--cms-btn-secondary-text);
+  background: var(--cms-btn-secondary-bg);
+  border: 1.5px solid var(--cms-input-border);
+  border-radius: var(--cms-radius-sm);
+  cursor: pointer;
+}
+
+[data-cms-design='admin_modern_design'] label {
+  color: var(--cms-color-text);
+  font-weight: 500;
+}
+
+/* --- Cartes, Badges, Alertes & Tableaux accessibles --- */
+[data-cms-design='admin_modern_design'] .cms-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+[data-cms-design='admin_modern_design'] .cms-badge-ok {
+  background: var(--cms-badge-ok-bg);
+  color: var(--cms-badge-ok-text);
+}
+
+[data-cms-design='admin_modern_design'] .cms-badge-warn {
+  background: var(--cms-badge-warn-bg);
+  color: var(--cms-badge-warn-text);
+}
+
+[data-cms-design='admin_modern_design'] .cms-status-banner {
+  padding: 0.75rem 1rem;
+  border-radius: var(--cms-radius-sm);
+  font-size: 0.9rem;
+  font-weight: 600;
+  border: 1.5px solid currentColor;
+}
+
+[data-cms-design='admin_modern_design'] .cms-status-info {
+  background: var(--cms-badge-info-bg) !important;
+  color: var(--cms-badge-info-text) !important;
+}
+
+[data-cms-design='admin_modern_design'] .cms-status-success {
+  background: var(--cms-badge-ok-bg) !important;
+  color: var(--cms-badge-ok-text) !important;
+}
+
+[data-cms-design='admin_modern_design'] .cms-status-error {
+  background: var(--cms-badge-err-bg) !important;
+  color: var(--cms-badge-err-text) !important;
+}
+
+[data-cms-design='admin_modern_design'] table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--cms-color-surface);
+  border: 1px solid var(--cms-color-border);
+  border-radius: var(--cms-radius-md);
+  overflow: hidden;
+}
+
+[data-cms-design='admin_modern_design'] th,
+[data-cms-design='admin_modern_design'] td {
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--cms-color-border);
+}
+
+[data-cms-design='admin_modern_design'] th {
+  background: var(--cms-color-surface-subtle);
+  font-weight: 700;
+}
+
+[data-cms-design='admin_modern_design'] code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  background: var(--cms-color-surface-subtle);
+  border: 1px solid var(--cms-color-border);
+  font-family: var(--cms-font-mono);
+  font-size: 0.85em;
+}
+
+[data-cms-design='admin_modern_design'] a {
+  color: var(--cms-color-primary);
+  text-underline-offset: 3px;
+}
+
+/* --- Adaptation CKEditor 5 au Mode Sombre (RGAA AA) --- */
+[data-cms-color-scheme='dark'] [data-cms-design='admin_modern_design'] {
+  --ck-color-base-background: #0f172a;
+  --ck-color-base-foreground: #1e293b;
+  --ck-color-base-border: #64748b;
+  --ck-color-text: #f8fafc;
+  --ck-color-toolbar-background: #1e293b;
+  --ck-color-toolbar-border: #64748b;
+  --ck-color-button-default-hover-background: #334155;
+  --ck-color-button-default-active-background: #475569;
+  --ck-color-button-on-background: #312e81;
+  --ck-color-button-on-color: #eef2ff;
+  --ck-color-panel-background: #1e293b;
+  --ck-color-panel-border: #64748b;
+  --ck-color-list-background: #1e293b;
+  --ck-color-list-button-hover-background: #334155;
+  --ck-color-input-background: #0b1120;
+  --ck-color-input-text: #f8fafc;
+  --ck-color-input-border: #64748b;
+}
+
+/* --- RGAA 13.8 : Respect strict de la préférence réduction d'animations --- */
+@media (prefers-reduced-motion: reduce) {
+  [data-cms-design='admin_modern_design'] *,
+  [data-cms-design='admin_modern_design'] *::before,
+  [data-cms-design='admin_modern_design'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
