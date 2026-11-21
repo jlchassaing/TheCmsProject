@@ -15,6 +15,7 @@
   "dependencies": {
     "@cms/field-types": "workspace:*",
     "@cms/plugin-sdk": "workspace:*",
+    "@cms/richtext-ckeditor": "workspace:*",
     "@cms/shared-types": "workspace:*",
     "@cms/validation": "workspace:*",
     "@fastify/cookie": "^11.0.2",

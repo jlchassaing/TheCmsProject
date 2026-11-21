@@ -1,0 +1,339 @@
+import type {
+  AuthenticatedActor,
+  ContentDto,
+  FieldDefinitionDto,
+  LocationDto,
+  PolicyDto,
+  ProblemDetails,
+} from '@cms/shared-types';
+
+/** Erreur HTTP structurée transportant le corps RFC 9457 (`ProblemDetails`). */
+export class ApiProblemError extends Error {
+  public constructor(public readonly problem: ProblemDetails) {
+    super(problem.detail);
+    this.name = 'ApiProblemError';
+  }
+}
+
+/** Utilisateur retourné par `/auth/login` ou `/auth/refresh`. */
+export interface AdminSessionUser {
+  readonly id: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly mfaEnabled: boolean;
+}
+
+/** Détails complets d'un `Content` retournés par `GET /contents/:id`. */
+export interface ContentDetailsResponse {
+  readonly content: ContentDto;
+  readonly fieldDefinitions: readonly FieldDefinitionDto[];
+  readonly translations: readonly {
+    readonly id: string;
+    readonly languageCode: string;
+    readonly name: string;
+    readonly fields: Readonly<Record<string, unknown>>;
+  }[];
+  readonly locations: readonly LocationDto[];
+}
+
+/**
+ * Client HTTP typé de l'Admin Management API (`/api/v1/admin/*`).
+ *
+ * @security
+ * - Stocke l'Access Token JWT **exclusivement en mémoire** (jamais dans `localStorage`/`sessionStorage`).
+ * - Utilise `credentials: 'include'` pour transmettre le cookie Refresh Token `HttpOnly; SameSite=Strict`.
+ * - Rafraîchit automatiquement la session sur `401` sans exposer de secret au DOM.
+ */
+export class AdminApiClient {
+  private accessToken: string | null = null;
+  private readonly baseUrl: string;
+
+  public constructor(baseUrl?: string) {
+    const envUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
+    this.baseUrl = (baseUrl ?? envUrl ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+  }
+
+  /** Indique si un Access Token est actuellement présent en mémoire. */
+  public hasAccessToken(): boolean {
+    return this.accessToken !== null;
+  }
+
+  /** Efface l'Access Token en mémoire (utilisé à la déconnexion). */
+  public clearAccessToken(): void {
+    this.accessToken = null;
+  }
+
+  /** Connexion Admin (Argon2id + 2FA TOTP optionnelle). */
+  public async login(input: {
+    readonly email: string;
+    readonly password: string;
+    readonly totpCode?: string;
+  }): Promise<AdminSessionUser> {
+    const res = await this.rawRequest<{
+      accessToken: string;
+      user: AdminSessionUser;
+    }>('/api/v1/admin/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    this.accessToken = res.accessToken;
+    return res.user;
+  }
+
+  /** Tente un rafraîchissement silencieux via le cookie `HttpOnly`. */
+  public async refreshSession(): Promise<AdminSessionUser | null> {
+    try {
+      const res = await this.rawRequest<{
+        accessToken: string;
+        user: AdminSessionUser;
+      }>('/api/v1/admin/auth/refresh', { method: 'POST' });
+      this.accessToken = res.accessToken;
+      return res.user;
+    } catch {
+      this.accessToken = null;
+      return null;
+    }
+  }
+
+  /** Déconnexion et révocation serveur de la famille de sessions. */
+  public async logout(): Promise<void> {
+    try {
+      await this.rawRequest<void>('/api/v1/admin/auth/logout', { method: 'POST' });
+    } finally {
+      this.accessToken = null;
+    }
+  }
+
+  public async me(): Promise<AuthenticatedActor> {
+    return this.request('/api/v1/admin/auth/me');
+  }
+
+  public async setupMfa(): Promise<{
+    readonly otpauthUri: string;
+    readonly recoveryCodes: readonly string[];
+  }> {
+    return this.request('/api/v1/admin/auth/mfa/setup', { method: 'POST' });
+  }
+
+  public async confirmMfa(totpCode: string): Promise<void> {
+    await this.request('/api/v1/admin/auth/mfa/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ totpCode }),
+    });
+  }
+
+  public async getRootLocation(): Promise<LocationDto> {
+    return this.request('/api/v1/admin/locations/root');
+  }
+
+  public async listChildren(parentPublicId: string): Promise<readonly LocationDto[]> {
+    return this.request(`/api/v1/admin/locations/${parentPublicId}/children`);
+  }
+
+  public async getBreadcrumbs(locationPublicId: string): Promise<readonly LocationDto[]> {
+    return this.request(`/api/v1/admin/locations/${locationPublicId}/breadcrumbs`);
+  }
+
+  public async getContentDetails(contentId: string): Promise<ContentDetailsResponse> {
+    return this.request(`/api/v1/admin/contents/${contentId}`);
+  }
+
+  public async listSections(): Promise<
+    readonly { id: string; identifier: string; name: string }[]
+  > {
+    return this.request('/api/v1/admin/sections');
+  }
+
+  public async listFieldTypes(): Promise<{ readonly fieldTypes: readonly string[] }> {
+    return this.request('/api/v1/admin/field-types');
+  }
+
+  public async listContentTypes(): Promise<
+    readonly {
+      id: string;
+      identifier: string;
+      name: Record<string, string>;
+      isContainer: boolean;
+      fields: readonly FieldDefinitionDto[];
+    }[]
+  > {
+    return this.request('/api/v1/admin/content-types');
+  }
+
+  public async createContentType(payload: Record<string, unknown>): Promise<unknown> {
+    return this.request('/api/v1/admin/content-types', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async createContent(payload: {
+    readonly parentPublicId: string;
+    readonly contentTypeIdentifier: string;
+    readonly sectionId: string;
+    readonly languageCode: string;
+    readonly name: string;
+    readonly fields: Record<string, unknown>;
+  }): Promise<{ readonly content: ContentDto; readonly location: LocationDto }> {
+    return this.request('/api/v1/admin/contents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async addSecondaryLocation(
+    contentId: string,
+    targetParentPublicId: string,
+  ): Promise<LocationDto> {
+    return this.request(`/api/v1/admin/contents/${contentId}/locations`, {
+      method: 'POST',
+      body: JSON.stringify({ targetParentPublicId }),
+    });
+  }
+
+  public async moveLocation(
+    locationPublicId: string,
+    targetParentPublicId: string,
+  ): Promise<LocationDto> {
+    return this.request(`/api/v1/admin/locations/${locationPublicId}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ targetParentPublicId }),
+    });
+  }
+
+  public async setLocationHidden(locationPublicId: string, hidden: boolean): Promise<void> {
+    await this.request(`/api/v1/admin/locations/${locationPublicId}/visibility`, {
+      method: 'PATCH',
+      body: JSON.stringify({ hidden }),
+    });
+  }
+
+  public async deleteLocation(locationPublicId: string): Promise<void> {
+    await this.request(`/api/v1/admin/locations/${locationPublicId}`, { method: 'DELETE' });
+  }
+
+  public async listRoles(): Promise<
+    readonly {
+      id: string;
+      identifier: string;
+      name: string;
+      description: string;
+      policies: readonly PolicyDto[];
+    }[]
+  > {
+    return this.request('/api/v1/admin/roles');
+  }
+
+  public async createRole(payload: {
+    readonly identifier: string;
+    readonly name: string;
+    readonly description?: string;
+    readonly policies: readonly PolicyDto[];
+  }): Promise<unknown> {
+    return this.request('/api/v1/admin/roles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async listUsers(): Promise<
+    readonly {
+      id: string;
+      email: string;
+      displayName: string;
+      isActive: boolean;
+      mfaEnabled: boolean;
+      createdAt: string;
+    }[]
+  > {
+    return this.request('/api/v1/admin/users');
+  }
+
+  public async createUser(payload: {
+    readonly email: string;
+    readonly password: string;
+    readonly displayName: string;
+    readonly roleIds: readonly string[];
+  }): Promise<unknown> {
+    return this.request('/api/v1/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async listAuditLogs(params?: {
+    readonly action?: string;
+    readonly status?: string;
+  }): Promise<
+    readonly {
+      id: string;
+      occurredAt: string;
+      actorUserId: string | null;
+      actorIp: string | null;
+      action: string;
+      targetType: string;
+      targetId: string | null;
+      status: string;
+      metadata: Record<string, unknown>;
+    }[]
+  > {
+    const query = new URLSearchParams();
+    if (params?.action) query.set('action', params.action);
+    if (params?.status) query.set('status', params.status);
+    const qs = query.toString();
+    return this.request(`/api/v1/admin/audit-logs${qs ? `?${qs}` : ''}`);
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+    try {
+      return await this.rawRequest<T>(path, init);
+    } catch (error) {
+      if (error instanceof ApiProblemError && error.problem.status === 401 && !retried) {
+        const refreshed = await this.refreshSession();
+        if (refreshed) {
+          return this.request<T>(path, init, true);
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async rawRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (init.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (this.accessToken) {
+      headers.set('Authorization', `Bearer ${this.accessToken}`);
+    }
+
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const data = (await response.json().catch(() => null)) as unknown;
+    if (!response.ok) {
+      const problem: ProblemDetails =
+        data && typeof data === 'object' && 'status' in data && 'detail' in data
+          ? (data as ProblemDetails)
+          : {
+              type: 'https://cms.local/errors/http-error',
+              title: response.statusText || 'HTTP Error',
+              status: response.status,
+              detail: 'Erreur lors de la communication avec l’API.',
+            };
+      throw new ApiProblemError(problem);
+    }
+
+    return data as T;
+  }
+}
+
+/** Instance singleton partagée dans l'application Admin. */
+export const adminApi = new AdminApiClient();

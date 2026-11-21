@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, like, ne, sql } from 'drizzle-orm';
 import type {
   AuthenticatedActor,
   ContentDto,
@@ -8,6 +8,10 @@ import type {
   SortOrder,
 } from '@cms/shared-types';
 import { type FieldTypeRegistry, validateAndSanitizeContentFields } from '@cms/field-types';
+import {
+  validateAndSanitizeRichTextHtml,
+  type RichTextFieldSettings,
+} from '@cms/richtext-ckeditor';
 import type { CmsDatabase } from '../../db/client';
 import {
   contents,
@@ -190,6 +194,36 @@ export class LocationTreeService {
         throw new ValidationError('Champs du contenu invalides.', validation.errors);
       }
 
+      // SECURITY : passage obligatoire dans le validateur HTML5 CKEditor 5 synchronisé
+      // pour tous les champs `core.rich_text` (liste blanche dérivée des settings + extensions)
+      const finalFields: Record<string, unknown> = { ...validation.data };
+      for (const def of defs) {
+        if (def.fieldType === 'core.rich_text' && typeof finalFields[def.identifier] === 'string') {
+          const rtResult = validateAndSanitizeRichTextHtml(
+            finalFields[def.identifier] as string,
+            def.settings as RichTextFieldSettings,
+          );
+          if (!rtResult.ok) {
+            if (rtResult.injectionDetected) {
+              await this.audit.record({
+                actorUserId: actor.userId,
+                actorIp: meta.ip ?? null,
+                requestId: meta.requestId ?? null,
+                action: 'security.richtext_injection_blocked',
+                targetType: 'field',
+                targetId: `${contentType.identifier}.${def.identifier}`,
+                status: 'DENIED',
+                metadata: { reasons: rtResult.reasons },
+              });
+            }
+            throw new ValidationError('Contenu HTML riche rejeté par le validateur sécurité.', {
+              [def.identifier]: [...rtResult.reasons],
+            });
+          }
+          finalFields[def.identifier] = rtResult.html;
+        }
+      }
+
       const [createdContent] = await tx
         .insert(contents)
         .values({
@@ -222,7 +256,7 @@ export class LocationTreeService {
         contentVersionId: createdVersion.id,
         languageCode: input.languageCode,
         name: input.name.trim(),
-        fields: validation.data,
+        fields: finalFields,
       });
 
       const isInheritedInvisible = parentRow.location.hidden || parentRow.location.invisible;
@@ -779,6 +813,134 @@ export class LocationTreeService {
       invisible: row.location.invisible,
       isMain: row.mainLocationId === row.location.id,
     }));
+  }
+
+  /**
+   * Retourne la `Location` racine de l'arbre (`/1/`) pour initialiser l'explorateur Admin.
+   */
+  public async getRootLocation(actor: AuthenticatedActor): Promise<LocationDto> {
+    const [row] = await this.db
+      .select({ location: locations, content: contents, contentType: contentTypes })
+      .from(locations)
+      .innerJoin(contents, eq(locations.contentId, contents.id))
+      .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
+      .where(isNull(locations.parentId))
+      .limit(1);
+    if (!row) {
+      throw new NotFoundError('Location racine introuvable (exécutez db:seed).');
+    }
+
+    this.pdp.assertCan(actor, {
+      module: 'location',
+      action: 'read',
+      resource: {
+        locationPath: row.location.pathString,
+        contentType: row.contentType.identifier,
+        sectionId: row.content.sectionId,
+        ownerId: row.content.ownerId,
+      },
+    });
+
+    return {
+      publicId: row.location.publicId,
+      parentPublicId: null,
+      contentId: row.content.id,
+      pathString: row.location.pathString,
+      depth: row.location.depth,
+      priority: row.location.priority,
+      sortField: row.location.sortField as LocationSortField,
+      sortOrder: row.location.sortOrder as SortOrder,
+      hidden: row.location.hidden,
+      invisible: row.location.invisible,
+      isMain: row.content.mainLocationId === row.location.id,
+    };
+  }
+
+  /**
+   * Retourne les détails complets d'un `Content` : métadonnées, traductions courantes et
+   * l'ensemble de ses `Locations` associées (multi-placement).
+   */
+  public async getContentDetails(actor: AuthenticatedActor, contentId: string) {
+    const [row] = await this.db
+      .select({ content: contents, contentType: contentTypes })
+      .from(contents)
+      .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
+      .where(eq(contents.id, contentId))
+      .limit(1);
+    if (!row) {
+      throw new NotFoundError('Contenu introuvable.');
+    }
+
+    const contentLocs = await this.db
+      .select()
+      .from(locations)
+      .where(eq(locations.contentId, contentId))
+      .orderBy(asc(locations.depth));
+
+    const mainLoc = contentLocs.find((l) => l.id === row.content.mainLocationId) ?? contentLocs[0];
+    this.pdp.assertCan(actor, {
+      module: 'content',
+      action: 'read',
+      resource: {
+        ...(mainLoc ? { locationPath: mainLoc.pathString } : {}),
+        contentType: row.contentType.identifier,
+        sectionId: row.content.sectionId,
+        ownerId: row.content.ownerId,
+      },
+    });
+
+    const [version] = await this.db
+      .select()
+      .from(contentVersions)
+      .where(
+        and(
+          eq(contentVersions.contentId, contentId),
+          eq(contentVersions.versionNo, row.content.currentVersionNo),
+        ),
+      )
+      .limit(1);
+
+    const translations = version
+      ? await this.db
+          .select()
+          .from(contentTranslations)
+          .where(eq(contentTranslations.contentVersionId, version.id))
+      : [];
+
+    const defs = await this.db
+      .select()
+      .from(fieldDefinitions)
+      .where(eq(fieldDefinitions.contentTypeId, row.contentType.id))
+      .orderBy(asc(fieldDefinitions.position));
+
+    return {
+      content: {
+        id: row.content.id,
+        contentTypeIdentifier: row.contentType.identifier,
+        sectionId: row.content.sectionId,
+        ownerId: row.content.ownerId,
+        mainLocationPublicId: mainLoc?.publicId ?? '',
+        currentVersionNo: row.content.currentVersionNo,
+        status: row.content.status as ContentStatus,
+        publishedAt: row.content.publishedAt?.toISOString() ?? null,
+        modifiedAt: row.content.modifiedAt.toISOString(),
+      },
+      fieldDefinitions: defs,
+      translations,
+      locations: contentLocs.map((loc) => ({
+        publicId: loc.publicId,
+        parentPublicId: null,
+        contentId: loc.contentId,
+        pathString: loc.pathString,
+        depth: loc.depth,
+        priority: loc.priority,
+        sortField: loc.sortField as LocationSortField,
+        sortOrder: loc.sortOrder as SortOrder,
+        hidden: loc.hidden,
+        invisible: loc.invisible,
+        isMain: row.content.mainLocationId === loc.id,
+      })),
+    };
   }
 
   /**

@@ -1,3 +1,4 @@
+import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import type { AuthenticatedActor } from '@cms/shared-types';
 import { locationPathStringSchema, simpleIdentifierSchema, uuidSchema } from '@cms/validation';
 import type { ApiEnv } from '../config/env';
 import type { CmsDatabase } from '../db/client';
+import { policies, roles, sections, users } from '../db/schema/index';
 import { ForbiddenError, UnauthorizedError } from '../errors/domain-errors';
 import { AuthService } from '../modules/auth/auth.service';
 import { ContentTypeService } from '../modules/content-types/content-type.service';
@@ -331,6 +333,40 @@ export async function registerAdminRoutes(
 
   // --- 3. Contents & Arbre de Locations ---
 
+  app.get(
+    '/sections',
+    { schema: { tags: ['Contents & Locations'], summary: 'Liste les sections disponibles' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      pdp.assertCan(actor, { module: 'content', action: 'read' });
+      return deps.db.select().from(sections).orderBy(asc(sections.identifier));
+    },
+  );
+
+  app.get(
+    '/locations/root',
+    { schema: { tags: ['Contents & Locations'], summary: 'Retourne la Location racine (/1/)' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      return locationTreeService.getRootLocation(actor);
+    },
+  );
+
+  app.get(
+    '/contents/:contentId',
+    {
+      schema: {
+        tags: ['Contents & Locations'],
+        summary: 'Retourne les détails d’un Content, ses champs et toutes ses Locations',
+        params: z.object({ contentId: uuidSchema }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return locationTreeService.getContentDetails(actor, request.params.contentId);
+    },
+  );
+
   app.post(
     '/contents',
     {
@@ -491,6 +527,42 @@ export async function registerAdminRoutes(
   );
 
   // --- 4. RBAC (Rôles & Utilisateurs) ---
+
+  app.get(
+    '/roles',
+    { schema: { tags: ['RBAC'], summary: 'Liste tous les rôles et leurs politiques' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      pdp.assertCan(actor, { module: 'role', action: 'read' });
+      const allRoles = await deps.db.select().from(roles).orderBy(asc(roles.identifier));
+      const allPolicies = await deps.db.select().from(policies);
+      return allRoles.map((r) => ({
+        ...r,
+        policies: allPolicies.filter((p) => p.roleId === r.id),
+      }));
+    },
+  );
+
+  app.get(
+    '/users',
+    { schema: { tags: ['RBAC'], summary: 'Liste les comptes utilisateurs (sans secrets)' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      pdp.assertCan(actor, { module: 'user', action: 'read' });
+      return deps.db
+        .select({
+          id: users.id,
+          email: users.email,
+          displayName: users.displayName,
+          isActive: users.isActive,
+          mfaEnabled: users.mfaEnabled,
+          lastLoginAt: users.lastLoginAt,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .orderBy(asc(users.email));
+    },
+  );
 
   app.post(
     '/roles',
