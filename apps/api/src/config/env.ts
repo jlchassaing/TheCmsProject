@@ -39,6 +39,14 @@ export const apiEnvSchema = z.object({
     .min(32, 'REVALIDATION_WEBHOOK_SECRET doit contenir au moins 32 caractères.'),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(120),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
+  // --- Stockage Médiathèque (S3/RustFS ou Local hors webroot) ---
+  STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+  LOCAL_STORAGE_DIR: z.string().min(1).default('./storage'),
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().min(1).default('eu-west-1'),
+  S3_BUCKET: z.string().min(1).default('cms-media'),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
 });
 
 /** Type inféré de la configuration validée de `@cms/api`. */

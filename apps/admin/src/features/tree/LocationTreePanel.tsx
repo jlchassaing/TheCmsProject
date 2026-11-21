@@ -7,6 +7,7 @@ import {
   DynamicFieldInput,
   type FieldTypeUiRegistry,
 } from '../../plugin-registry/field-ui-registry';
+import { ContentLifecyclePanels } from './ContentLifecyclePanels';
 
 /** Zone arborescente affichée dans le Back-office (`content` par défaut, `media` ou `users`). */
 export type TreeSectionKey = 'content' | 'media' | 'users';
@@ -373,6 +374,14 @@ export function LocationWorkspacePanel({
               </button>
             </div>
           </div>
+
+          <ContentLifecyclePanels
+            sectionKey={sectionKey}
+            activeLocation={activeLocation}
+            contentDetails={contentQuery.data}
+            fieldUiRegistry={fieldUiRegistry}
+            onChanged={refreshTree}
+          />
         </section>
       ) : null}
 

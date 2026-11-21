@@ -1,3 +1,4 @@
+import fastifyMultipart from '@fastify/multipart';
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -9,11 +10,16 @@ import { resolveAllowedAdminOrigins } from '../app';
 import type { ApiEnv } from '../config/env';
 import type { CmsDatabase } from '../db/client';
 import { policies, roles, sections, users } from '../db/schema/index';
-import { ForbiddenError, UnauthorizedError } from '../errors/domain-errors';
+import { ForbiddenError, UnauthorizedError, ValidationError } from '../errors/domain-errors';
 import { AuthService } from '../modules/auth/auth.service';
 import { ContentTypeService } from '../modules/content-types/content-type.service';
+import { UrlAliasService } from '../modules/i18n/url-alias.service';
 import { LocationTreeService } from '../modules/locations/location-tree.service';
+import { MAX_MEDIA_UPLOAD_BYTES, MediaService } from '../modules/media/media.service';
+import { createStorageAdapter } from '../modules/media/storage.adapter';
 import { RbacService } from '../modules/rbac/rbac.service';
+import { ContentVersioningService } from '../modules/versioning/versioning.service';
+import { WorkflowService } from '../modules/workflow/workflow.service';
 import { AuditService } from '../security/audit';
 import { verifyAccessToken } from '../security/crypto';
 import { CORE_PERMISSION_MODULES } from '../security/modules-registry';
@@ -82,6 +88,14 @@ export async function registerAdminRoutes(
   },
 ): Promise<void> {
   const app = adminApp.withTypeProvider<ZodTypeProvider>();
+  await adminApp.register(fastifyMultipart, {
+    limits: {
+      fileSize: MAX_MEDIA_UPLOAD_BYTES,
+      files: 1,
+      fields: 10,
+    },
+  });
+
   const pdp = new PolicyDecisionPoint();
   const audit = new AuditService(deps.db);
   const fieldTypes = deps.fieldTypes ?? createDefaultFieldTypeRegistry();
@@ -89,6 +103,16 @@ export async function registerAdminRoutes(
   const contentTypeService = new ContentTypeService(deps.db, pdp, fieldTypes, audit);
   const locationTreeService = new LocationTreeService(deps.db, pdp, fieldTypes, audit);
   const rbacService = new RbacService(deps.db, pdp, audit);
+  const urlAliasService = new UrlAliasService(deps.db, pdp, audit);
+  const versioningService = new ContentVersioningService(
+    deps.db,
+    pdp,
+    fieldTypes,
+    urlAliasService,
+    audit,
+  );
+  const workflowService = new WorkflowService(deps.db, pdp, versioningService, audit);
+  const mediaService = new MediaService(deps.db, pdp, createStorageAdapter(deps.env), audit);
 
   /** Extrait et résout l'acteur authentifié depuis le header `Authorization: Bearer <jwt>`. */
   const requireActor = async (request: FastifyRequest): Promise<AuthenticatedActor> => {
@@ -773,6 +797,325 @@ export async function registerAdminRoutes(
         ...(request.query.offset !== undefined ? { offset: request.query.offset } : {}),
       });
       return rows.map((row) => ({ ...row, id: row.id.toString() }));
+    },
+  );
+
+  // --- 6. Versioning, Diff, Multi-langue (i18n), URL Aliases & Workflow (M3) ---
+
+  app.get(
+    '/contents/:contentId/versions',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Historique complet des versions et traductions d’un Content',
+        params: z.object({ contentId: uuidSchema }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return versioningService.listVersions(actor, request.params.contentId);
+    },
+  );
+
+  app.post(
+    '/contents/:contentId/versions',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Crée un nouveau brouillon (ou restaure une version archivée en brouillon)',
+        params: z.object({ contentId: uuidSchema }),
+        body: z
+          .object({
+            fromVersionNo: z.number().int().min(1).optional(),
+            changeNote: z.string().max(500).optional(),
+          })
+          .strict()
+          .default({}),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      const draft = await versioningService.createDraft(
+        actor,
+        request.params.contentId,
+        {
+          ...(request.body.fromVersionNo !== undefined
+            ? { fromVersionNo: request.body.fromVersionNo }
+            : {}),
+          ...(request.body.changeNote !== undefined ? { changeNote: request.body.changeNote } : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+      return reply.status(201).send(draft);
+    },
+  );
+
+  app.put(
+    '/contents/:contentId/versions/:versionNo/translations/:languageCode',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Crée ou met à jour une traduction sur un brouillon (immuabilité si publié)',
+        params: z.object({
+          contentId: uuidSchema,
+          versionNo: z.coerce.number().int().min(1),
+          languageCode: z.string().min(2).max(16),
+        }),
+        body: z
+          .object({
+            name: z.string().trim().min(1).max(255),
+            fields: z.record(z.string(), z.unknown()),
+            changeNote: z.string().max(500).optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return versioningService.upsertDraftTranslation(
+        actor,
+        request.params.contentId,
+        request.params.versionNo,
+        request.params.languageCode,
+        {
+          name: request.body.name,
+          fields: request.body.fields,
+          ...(request.body.changeNote !== undefined ? { changeNote: request.body.changeNote } : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  app.get(
+    '/contents/:contentId/versions/diff',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Compare champ par champ deux versions d’un contenu',
+        params: z.object({ contentId: uuidSchema }),
+        querystring: z.object({
+          from: z.coerce.number().int().min(1),
+          to: z.coerce.number().int().min(1),
+          lang: z.string().min(2).max(16).default('fr-FR'),
+        }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return versioningService.diffVersions(
+        actor,
+        request.params.contentId,
+        request.query.from,
+        request.query.to,
+        request.query.lang,
+      );
+    },
+  );
+
+  app.post(
+    '/contents/:contentId/versions/:versionNo/publish',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Publie une version, archive la précédente et met à jour les URL Aliases (+301)',
+        params: z.object({
+          contentId: uuidSchema,
+          versionNo: z.coerce.number().int().min(1),
+        }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return versioningService.publishVersion(
+        actor,
+        request.params.contentId,
+        request.params.versionNo,
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  app.post(
+    '/contents/:contentId/versions/:versionNo/workflow',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Exécute une transition de workflow (submit, approve, reject, publish)',
+        params: z.object({
+          contentId: uuidSchema,
+          versionNo: z.coerce.number().int().min(1),
+        }),
+        body: z
+          .object({
+            action: z.enum(['submit', 'approve', 'reject', 'publish']),
+            comment: z.string().max(500).optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return workflowService.transition(
+        actor,
+        request.params.contentId,
+        request.params.versionNo,
+        {
+          action: request.body.action,
+          ...(request.body.comment !== undefined ? { comment: request.body.comment } : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  app.patch(
+    '/contents/:contentId/versions/:versionNo/schedule',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary: 'Programme les dates UTC de publication / dépublication d’une version',
+        params: z.object({
+          contentId: uuidSchema,
+          versionNo: z.coerce.number().int().min(1),
+        }),
+        body: z
+          .object({
+            publishAt: z.string().datetime({ offset: true }).nullable().optional(),
+            unpublishAt: z.string().datetime({ offset: true }).nullable().optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return workflowService.schedulePublication(
+        actor,
+        request.params.contentId,
+        request.params.versionNo,
+        {
+          publishAt: request.body.publishAt ? new Date(request.body.publishAt) : null,
+          unpublishAt: request.body.unpublishAt ? new Date(request.body.unpublishAt) : null,
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  app.get(
+    '/locations/:publicId/aliases',
+    {
+      schema: {
+        tags: ['i18n & URL Aliases'],
+        summary: 'Liste les URL Aliases canoniques et redirections 301 d’une Location',
+        params: z.object({ publicId: uuidSchema }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      const rows = await urlAliasService.listLocationAliases(actor, request.params.publicId);
+      return rows.map((r) => ({ ...r, locationId: r.locationId.toString() }));
+    },
+  );
+
+  app.post(
+    '/locations/:publicId/aliases',
+    {
+      schema: {
+        tags: ['i18n & URL Aliases'],
+        summary: 'Définit l’URL canonique d’une Location (crée une 301 pour l’ancien chemin)',
+        params: z.object({ publicId: uuidSchema }),
+        body: z
+          .object({
+            siteId: uuidSchema.optional(),
+            languageCode: z.string().min(2).max(16),
+            path: z.string().min(1).max(1024),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return urlAliasService.setCustomAlias(
+        actor,
+        request.params.publicId,
+        {
+          ...(request.body.siteId !== undefined ? { siteId: request.body.siteId } : {}),
+          languageCode: request.body.languageCode,
+          path: request.body.path,
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  // --- 7. Médiathèque sécurisée (Magic bytes, Sharp, S3/RustFS ou Local) ---
+
+  app.post(
+    '/media/upload',
+    {
+      schema: {
+        tags: ['Media'],
+        summary: 'Téléverse un média sécurisé (magic bytes, blocage SVG, ré-encodage sharp)',
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      const data = await request.file();
+      if (!data) {
+        throw new ValidationError('Aucun fichier reçu dans le champ multipart.');
+      }
+      const buffer = await data.toBuffer();
+      const fields = data.fields as Record<string, { value?: unknown } | undefined>;
+      const title =
+        typeof fields.title?.value === 'string' && fields.title.value.trim().length > 0
+          ? fields.title.value.trim()
+          : data.filename;
+      const alt = typeof fields.alt?.value === 'string' ? fields.alt.value : undefined;
+      const parentLocationPublicId =
+        typeof fields.parentLocationPublicId?.value === 'string' &&
+        fields.parentLocationPublicId.value.trim().length > 0
+          ? fields.parentLocationPublicId.value.trim()
+          : undefined;
+
+      const uploaded = await mediaService.uploadMedia(
+        actor,
+        {
+          ...(parentLocationPublicId ? { parentLocationPublicId } : {}),
+          title,
+          ...(alt !== undefined ? { alt } : {}),
+          originalFilename: data.filename,
+          buffer,
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+      return reply.status(201).send(uploaded);
+    },
+  );
+
+  app.get(
+    '/media/:assetId/download',
+    {
+      schema: {
+        tags: ['Media'],
+        summary: 'Télécharge un média ou une variante avec en-têtes défensifs (nosniff + sandbox)',
+        params: z.object({ assetId: uuidSchema }),
+        querystring: z.object({ variant: z.string().max(64).optional() }),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      const file = await mediaService.downloadMedia(
+        actor,
+        request.params.assetId,
+        request.query.variant,
+      );
+      return reply
+        .header('Content-Type', file.mimeType)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', 'sandbox')
+        .header('Content-Disposition', `inline; filename="${file.filename}"`)
+        .send(file.buffer);
     },
   );
 }

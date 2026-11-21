@@ -2,7 +2,7 @@
 
 Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stricte Front / Back**, la **sécurité en priorité (Security by Design)**, et un modèle de données en **arbre de nœuds découplé (`Content` / `Location`)**.
 
-> **Statut du projet** : Jalons **M0 (Fondations, Monorepo, Docker Compose)**, **M1 (PostgreSQL/Drizzle, Auth/2FA, RBAC/ABAC par sous-arbre, Audit Log, 20 FieldTypes, Arbre Content/Location)** et **M2 (Moteur hiérarchique de Thèmes `@cms/theme-engine`, `core.default` & `core.admin`, CKEditor 5 extensible + validateur HTML5 serveur `parse5`, Back-office Admin React complet)** terminés et validés. Prêt pour le jalon **M3 — Versioning, Multi-langue (i18n), Médiathèque sécurisée & Workflow éditorial**.
+> **Statut du projet** : Jalons **M0 (Fondations, Monorepo, Docker Compose)**, **M1 (PostgreSQL/Drizzle, Auth/2FA, RBAC/ABAC par sous-arbre, Audit Log, 20 FieldTypes, Arbre Content/Location)**, **M2 (Moteur hiérarchique de Thèmes `@cms/theme-engine`, `core.default` & `core.admin`, CKEditor 5 extensible + validateur HTML5 serveur `parse5`, Back-office Admin React complet)** et **M3 (Versioning/Diff/Restauration, Multi-langue i18n & URL Aliases 301 sans boucle, Médiathèque sécurisée magic bytes + `sharp` + RustFS/Local, Workflow éditorial multi-étapes & publication programmée)** terminés et validés. Prêt pour le jalon **M4 — Multi-sites, Public Delivery API, Plugins de référence, Front public Next.js & Designs hiérarchiques**.
 
 ---
 

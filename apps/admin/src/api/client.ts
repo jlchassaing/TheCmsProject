@@ -328,6 +328,136 @@ export class AdminApiClient {
     return this.request(`/api/v1/admin/audit-logs${qs ? `?${qs}` : ''}`);
   }
 
+  // --- M3 : Versioning, Diff, i18n/301, Workflow & Médiathèque sécurisée ---
+
+  public async listContentVersions(contentId: string): Promise<
+    readonly {
+      id: string;
+      versionNo: number;
+      status: string;
+      workflowState: string;
+      changeNote: string;
+      publishAt: string | null;
+      createdAt: string;
+      translations: readonly {
+        id: string;
+        languageCode: string;
+        name: string;
+        fields: Record<string, unknown>;
+      }[];
+    }[]
+  > {
+    return this.request(`/api/v1/admin/contents/${contentId}/versions`);
+  }
+
+  public async createContentDraft(
+    contentId: string,
+    payload: { readonly fromVersionNo?: number; readonly changeNote?: string } = {},
+  ): Promise<{ id: string; versionNo: number; status: string }> {
+    return this.request(`/api/v1/admin/contents/${contentId}/versions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async saveDraftTranslation(
+    contentId: string,
+    versionNo: number,
+    languageCode: string,
+    payload: {
+      readonly name: string;
+      readonly fields: Record<string, unknown>;
+      readonly changeNote?: string;
+    },
+  ): Promise<unknown> {
+    return this.request(
+      `/api/v1/admin/contents/${contentId}/versions/${versionNo}/translations/${languageCode}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    );
+  }
+
+  public async diffContentVersions(
+    contentId: string,
+    from: number,
+    to: number,
+    lang: string,
+  ): Promise<{
+    readonly fields: readonly {
+      fieldIdentifier: string;
+      changeType: 'added' | 'removed' | 'changed' | 'unchanged';
+      before: unknown;
+      after: unknown;
+    }[];
+  }> {
+    return this.request(
+      `/api/v1/admin/contents/${contentId}/versions/diff?from=${from}&to=${to}&lang=${encodeURIComponent(lang)}`,
+    );
+  }
+
+  public async runWorkflowAction(
+    contentId: string,
+    versionNo: number,
+    payload: {
+      readonly action: 'submit' | 'approve' | 'reject' | 'publish';
+      readonly comment?: string;
+    },
+  ): Promise<unknown> {
+    return this.request(`/api/v1/admin/contents/${contentId}/versions/${versionNo}/workflow`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async scheduleContentVersion(
+    contentId: string,
+    versionNo: number,
+    payload: {
+      readonly publishAt?: string | null;
+      readonly unpublishAt?: string | null;
+    },
+  ): Promise<unknown> {
+    return this.request(`/api/v1/admin/contents/${contentId}/versions/${versionNo}/schedule`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async listLocationAliases(locationPublicId: string): Promise<
+    readonly {
+      id: string;
+      languageCode: string;
+      path: string;
+      isCanonical: boolean;
+      redirectStatus: number | null;
+    }[]
+  > {
+    return this.request(`/api/v1/admin/locations/${locationPublicId}/aliases`);
+  }
+
+  public async setLocationAlias(
+    locationPublicId: string,
+    payload: { readonly languageCode: string; readonly path: string },
+  ): Promise<{ readonly path: string; readonly createdRedirectFrom: string | null }> {
+    return this.request(`/api/v1/admin/locations/${locationPublicId}/aliases`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async uploadMedia(formData: FormData): Promise<{
+    readonly assetId: string;
+    readonly contentId: string;
+    readonly locationPublicId: string;
+    readonly pathString: string;
+    readonly mimeType: string;
+    readonly variants: readonly string[];
+  }> {
+    return this.request('/api/v1/admin/media/upload', {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
   private async request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
     try {
       return await this.rawRequest<T>(path, init);
@@ -344,7 +474,7 @@ export class AdminApiClient {
 
   private async rawRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
-    if (init.body && !headers.has('Content-Type')) {
+    if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
     if (this.accessToken) {
