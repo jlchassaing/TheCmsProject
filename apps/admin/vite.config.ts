@@ -7,6 +7,7 @@ import { defineConfig } from 'vite';
  * @security Le serveur de dev écoute uniquement sur `127.0.0.1` par défaut.
  */
 export default defineConfig({
+  envDir: '../..',
   plugins: [react()],
   server: {
     host: '127.0.0.1',
