@@ -8,6 +8,7 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  serverExternalPackages: ['zod'],
   transpilePackages: [
     '@cms/shared-types',
     '@cms/validation',
