@@ -1,0 +1,58 @@
+# TheCmsProject
+
+Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stricte Front / Back**, la **sécurité en priorité (Security by Design)**, et un modèle de données en **arbre de nœuds découplé (`Content` / `Location`)**.
+
+> **Statut du projet** : Phase de cadrage & conception terminée (Documentation d'architecture, modèle de données, spécifications sécurité et backlog établis). Prêt pour le jalon **M0 — Fondations**.
+
+---
+
+## Principes fondateurs
+
+* **Arbre de nœuds `Location` vs `Content`** : une `Location` représente un nœud dans l'arborescence ; un `Content` (typé, versionné, multi-langue) peut être rattaché à **une ou plusieurs `Locations`** (multi-placement sans duplication, `mainLocation` canonique, redirections 301 automatiques).
+* **Séparation stricte Front / Back** :
+  * **Back-end Core (`apps/api`)** : API Headless Fastify 5 + TypeScript + Drizzle ORM + PostgreSQL + Redis, divisée en **Admin Management API** (`/api/v1/admin/*`) et **Public Delivery API** (`/api/v1/delivery/*`).
+  * **Back-office Admin (`apps/admin`)** : SPA React + Vite (explorateur d'arbre, éditeur dynamique, médiathèque, workflow, RBAC, journal d'audit).
+  * **Front public de référence (`apps/web`)** : Next.js App Router (SSR/ISR, multi-sites, multi-langue, prévisualisation sécurisée).
+* **Modularité native** : les `FieldTypes`, hooks métier, routes et extensions UI reposent sur un `@cms/plugin-sdk` unifié à capacités déclaratives.
+* **Sécurité par conception** : Argon2id, sessions par cookies `HttpOnly`/`SameSite=Strict` avec rotation et détection de vol, 2FA TOTP, moteur d'autorisation RBAC/ABAC par sous-arbre, sanitization serveur, médiathèque sécurisée (magic bytes + ré-encodage `sharp`), journal d'audit append-only, protection CSRF/XSS/SSRF/IDOR.
+* **Code commenté et documenté** : TSDoc obligatoire sur toute API publique, ADRs pour chaque décision structurante, OpenAPI 3.1 généré depuis Zod.
+
+---
+
+## Documentation
+
+| Document | Contenu |
+| :--- | :--- |
+| [01 — Spécifications Fonctionnelles](./docs/01-functional-specs.md) | Vision, personas, modèle métier Content/Location, périmètre v1 (versioning, i18n, workflow, médiathèque, multi-sites, RBAC, audit) et roadmap. |
+| [02 — Architecture Technique](./docs/02-architecture.md) | Diagramme global, stack détaillée, structure du monorepo, séparation Admin vs Delivery API, rendu Next.js SSR/ISR. |
+| [03 — Modèle de Données & Arbre](./docs/03-data-model.md) | Diagramme ER, schéma PostgreSQL/Drizzle, Materialized Path (`path_string`), opérations atomiques d'arbre (`moveSubtree`, propagation `invisible`). |
+| [04 — Modularité & Plugins](./docs/04-modularity-plugins.md) | Plugin SDK, manifestes & capacités, `FieldTypeRegistry`, hooks `before*`/`after*`, extensions Admin UI et gouvernance sécurité. |
+| [05 — Sécurité (Security by Design)](./docs/05-security.md) | Modèle de menaces STRIDE, Auth/2FA, moteur RBAC/ABAC, anti-XSS/CSRF/SSRF/SQLi/IDOR, pipeline média sécurisé, headers HTTP, CI sécurité. |
+| [06 — Conventions & Qualité](./docs/06-conventions.md) | Politique TSDoc & commentaires, TypeScript strict, Conventional Commits, PR Security Checklist, stratégie de tests. |
+| [07 — Backlog Produit & Technique](./docs/07-backlog.md) | Découpage complet par jalons (M0 à M5) synchronisé avec les Issues GitHub et le Project #3. |
+
+### Architecture Decision Records (ADRs)
+* [ADR-0001 : Stack technique et monorepo](./docs/adr/0001-tech-stack-and-monorepo.md)
+* [ADR-0002 : Modèle découplé Content / Location en arbre](./docs/adr/0002-content-location-tree-model.md)
+* [ADR-0003 : Architecture de sécurité par conception](./docs/adr/0003-security-architecture.md)
+
+---
+
+## Organisation & Suivi du projet
+
+* **Dépôt GitHub** : `https://github.com/jlchassaing/TheCmsProject`
+* **Tableau de bord (Backlog)** : `https://github.com/users/jlchassaing/projects/3`
+
+### Feuille de route (Jalons)
+1. **M0** — Fondations, Monorepo TypeScript strict, Docker local & Socle Sécurité
+2. **M1** — Core Content/Location, Auth/2FA, Moteur RBAC/ABAC par sous-arbre & Audit Log
+3. **M2** — Back-office Admin React (MVP : Arbre, Éditeur dynamique, Rôles & Audit)
+4. **M3** — Versioning/Diff, Multi-langue (i18n) & Redirections 301, Médiathèque sécurisée, Workflow éditorial
+5. **M4** — Multi-sites, Delivery API, Plugin SDK & Front public de référence Next.js
+6. **M5** — Hardening OWASP ASVS, Suite de tests sécurité/E2E & Déploiement Production
+
+---
+
+## Licence
+
+Distribué sous licence [MIT](./LICENSE).
