@@ -24,6 +24,8 @@ export function SitePageRenderer({
     return reg;
   }, []);
 
+  const langParam = encodeURIComponent(data.translation.languageCode);
+
   return (
     <ThemeProvider registry={registry} design={data.design}>
       <div
@@ -35,7 +37,7 @@ export function SitePageRenderer({
           padding: '1.5rem',
         }}
       >
-        <div style={{ maxWidth: '64rem', margin: '0 auto', display: 'grid', gap: '1.25rem' }}>
+        <div style={{ maxWidth: '68rem', margin: '0 auto', display: 'grid', gap: '1.5rem' }}>
           {data.isPreview ? (
             <div
               style={{
@@ -57,6 +59,9 @@ export function SitePageRenderer({
               siteName: data.site.name,
               languages: data.site.enabledLanguages,
               currentLanguage: data.translation.languageCode,
+              alternateUrls: data.alternateUrls,
+              designIdentifier: data.design.identifier,
+              themeChain: data.design.themes,
             }}
             fallback={
               <header
@@ -69,7 +74,7 @@ export function SitePageRenderer({
                 }}
               >
                 <a
-                  href="/"
+                  href={`/?lang=${langParam}`}
                   style={{
                     color: 'var(--cms-color-primary)',
                     fontWeight: 700,
@@ -80,18 +85,21 @@ export function SitePageRenderer({
                   {data.site.name}
                 </a>
                 <nav aria-label="Langues" style={{ display: 'flex', gap: '0.5rem' }}>
-                  {data.site.enabledLanguages.map((lang) => (
-                    <a
-                      key={lang}
-                      href={`?lang=${encodeURIComponent(lang)}`}
-                      style={{
-                        fontWeight: lang === data.translation.languageCode ? 700 : 400,
-                        fontSize: '0.85rem',
-                      }}
-                    >
-                      {lang}
-                    </a>
-                  ))}
+                  {data.site.enabledLanguages.map((lang) => {
+                    const targetPath = data.alternateUrls[lang] ?? '/';
+                    return (
+                      <a
+                        key={lang}
+                        href={`${targetPath}?lang=${encodeURIComponent(lang)}`}
+                        style={{
+                          fontWeight: lang === data.translation.languageCode ? 700 : 400,
+                          fontSize: '0.85rem',
+                        }}
+                      >
+                        {lang}
+                      </a>
+                    );
+                  })}
                 </nav>
               </header>
             }
@@ -104,7 +112,7 @@ export function SitePageRenderer({
                 items: data.breadcrumbs.map((b) => ({
                   id: b.publicId,
                   label: b.name,
-                  href: b.url,
+                  href: `${b.url}?lang=${langParam}`,
                 })),
               }}
             />
@@ -121,38 +129,78 @@ export function SitePageRenderer({
           </main>
 
           {data.children.length > 0 ? (
-            <section style={{ display: 'grid', gap: '0.75rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Contenus de cette rubrique</h2>
+            <section style={{ display: 'grid', gap: '0.85rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--cms-color-text)' }}>
+                {data.translation.languageCode.startsWith('en')
+                  ? 'Explore the CMS'
+                  : 'Découvrir TheCmsProject'}
+              </h2>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(15rem, 1fr))',
-                  gap: '0.75rem',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(18rem, 1fr))',
+                  gap: '1rem',
                 }}
               >
                 {data.children.map((child) => (
                   <a
                     key={child.publicId}
-                    href={`${child.url}?lang=${encodeURIComponent(data.translation.languageCode)}`}
+                    href={`${child.url}?lang=${langParam}`}
                     style={{
-                      display: 'block',
-                      padding: '1rem',
+                      display: 'grid',
+                      gap: '0.4rem',
+                      padding: '1.15rem 1.25rem',
                       background: 'var(--cms-color-surface)',
                       border: '1px solid var(--cms-color-border)',
+                      borderLeft: '3px solid var(--cms-color-primary)',
                       borderRadius: 'var(--cms-radius-md)',
                       textDecoration: 'none',
                       color: 'inherit',
                     }}
                   >
-                    <strong>{child.name}</strong>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--cms-color-muted)' }}>
-                      {child.contentTypeIdentifier}
-                    </div>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        color: 'var(--cms-color-primary)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {child.contentTypeIdentifier === 'folder' ? '📁 Rubrique' : '📄 Article'}
+                    </span>
+                    <strong style={{ fontSize: '1.02rem', lineHeight: 1.35 }}>{child.name}</strong>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--cms-color-muted)' }}>
+                      {child.url} →
+                    </span>
                   </a>
                 ))}
               </div>
             </section>
           ) : null}
+
+          <footer
+            style={{
+              marginTop: '1rem',
+              paddingTop: '1rem',
+              borderTop: '1px solid var(--cms-color-border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              fontSize: '0.8rem',
+              color: 'var(--cms-color-muted)',
+            }}
+          >
+            <span>
+              Design actif : <code>{data.design.identifier}</code> · Chaîne de thèmes :{' '}
+              <code>{data.design.themes.join(' → ')}</code>
+            </span>
+            <span>
+              Changez de Design en 1 clic dans <strong>Admin → Sites &amp; Designs</strong> (
+              <code>showcase_site</code> ↔ <code>default_site</code>)
+            </span>
+          </footer>
         </div>
       </div>
     </ThemeProvider>

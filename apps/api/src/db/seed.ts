@@ -16,6 +16,7 @@ import {
   roles,
   sections,
   sites,
+  urlAliases,
   userRoles,
   users,
 } from './schema/index';
@@ -94,6 +95,26 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         isSystem: true,
       },
       {
+        identifier: 'showcase_site',
+        name: {
+          'fr-FR': 'Design Vitrine (Thème Corporate)',
+          'en-US': 'Showcase Design (Corporate Theme)',
+        },
+        description: {
+          'fr-FR':
+            'Design de démonstration combinant le thème enfant acme.corporate et le fallback core.default.',
+        },
+        target: 'site',
+        themes: ['acme.corporate', 'core.default'],
+        tokenOverrides: {
+          'color-primary': '#0f766e',
+          'color-secondary': '#1e293b',
+          'color-background': '#f1f5f9',
+          'radius-md': '0.75rem',
+        },
+        isSystem: false,
+      },
+      {
         identifier: 'admin_design',
         name: { 'fr-FR': 'Design Back-office', 'en-US': 'Admin Design' },
         description: { 'fr-FR': 'Design du Back-office étendant core.default via core.admin.' },
@@ -105,13 +126,18 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     ])
     .onConflictDoNothing({ target: designs.identifier });
 
+  const [showcaseSiteDesign] = await db
+    .select()
+    .from(designs)
+    .where(eq(designs.identifier, 'showcase_site'))
+    .limit(1);
   const [defaultSiteDesign] = await db
     .select()
     .from(designs)
     .where(eq(designs.identifier, 'default_site'))
     .limit(1);
-  if (!defaultSiteDesign) {
-    throw new Error('Design default_site introuvable.');
+  if (!defaultSiteDesign || !showcaseSiteDesign) {
+    throw new Error('Designs systèmes introuvables.');
   }
 
   // 3. Rôles systèmes & politiques par module/fonction
@@ -681,14 +707,14 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
       .set({ contentId: adminUserNode.contentId })
       .where(eq(users.id, adminUserId));
 
-    // Site par défaut pointant sur le nœud 4 (`site_root`) + design `default_site`
+    // Site par défaut pointant sur le nœud 4 (`site_root`) + design vitrine `showcase_site`
     await db
       .insert(sites)
       .values({
         identifier: 'default',
-        name: 'Site principal',
+        name: 'TheCmsProject — Vitrine',
         rootLocationId: contentRootNode.id,
-        designId: defaultSiteDesign.id,
+        designId: showcaseSiteDesign.id,
         hostnames: ['localhost', '127.0.0.1'],
         defaultLanguage: 'fr-FR',
         enabledLanguages: ['fr-FR', 'en-US'],
@@ -741,6 +767,196 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
       .update(users)
       .set({ contentId: anonymousUserContentId })
       .where(eq(users.id, anonymousUserId));
+  }
+
+  // 8. Contenus de présentation par défaut du CMS + Design `showcase_site` (idempotent)
+  const [defaultSiteRow] = await db
+    .select()
+    .from(sites)
+    .where(eq(sites.identifier, 'default'))
+    .limit(1);
+
+  if (defaultSiteRow) {
+    // Appliquer le Design vitrine `showcase_site` sur le site principal s'il utilisait encore `default_site`
+    if (defaultSiteRow.designId === defaultSiteDesign.id) {
+      await db
+        .update(sites)
+        .set({
+          designId: showcaseSiteDesign.id,
+          name: 'TheCmsProject — Vitrine',
+          updatedAt: new Date(),
+        })
+        .where(eq(sites.id, defaultSiteRow.id));
+    }
+
+    const [siteRootLoc] = await db
+      .select({
+        id: locations.id,
+        contentId: locations.contentId,
+        pathString: locations.pathString,
+        depth: locations.depth,
+      })
+      .from(locations)
+      .where(eq(locations.id, defaultSiteRow.rootLocationId))
+      .limit(1);
+
+    const existingDemoAlias = await db
+      .select({ id: urlAliases.id })
+      .from(urlAliases)
+      .where(and(eq(urlAliases.siteId, defaultSiteRow.id), eq(urlAliases.path, '/architecture')))
+      .limit(1);
+
+    if (siteRootLoc && existingDemoAlias.length === 0) {
+      const registerAliases = async (
+        locationId: bigint,
+        pathFr: string,
+        pathEn: string,
+      ): Promise<void> => {
+        await db
+          .insert(urlAliases)
+          .values([
+            {
+              siteId: defaultSiteRow.id,
+              locationId,
+              languageCode: 'fr-FR',
+              path: pathFr,
+              isCanonical: true,
+            },
+            {
+              siteId: defaultSiteRow.id,
+              locationId,
+              languageCode: 'en-US',
+              path: pathEn,
+              isCanonical: true,
+            },
+          ])
+          .onConflictDoNothing();
+      };
+
+      const archNode = await createSeedNode({
+        contentTypeId: articleType.id,
+        sectionId: contentSection.id,
+        nameFr: 'Architecture découplée Content / Location',
+        nameEn: 'Decoupled Content / Location Architecture',
+        fieldsFr: {
+          title: 'Architecture découplée Content / Location',
+          summary:
+            'Un contenu unique peut apparaître à plusieurs endroits de l’arbre sans aucune duplication, avec une Location principale canonique et des redirections 301 automatiques.',
+          body: '<p><strong>TheCmsProject</strong> sépare strictement les données métier (<code>Content</code>) de leur position hiérarchique (<code>Location</code>).</p><ul><li><strong>Multi-placement natif</strong> : attachez un même article à plusieurs rubriques tout en conservant une seule source de vérité.</li><li><strong>Types Conteneur vs Feuille</strong> : un <code>folder</code> ou un <code>user_group</code> peut accueillir des enfants, tandis qu’un <code>user</code> ou un <code>article</code> reste une feuille.</li><li><strong>Performances garanties</strong> : les chemins matérialisés (<code>path_string</code>) indexés en <code>varchar_pattern_ops</code> résolvent les sous-arbres et fils d’Ariane en moins de 0,1 ms sur 50 000 nœuds.</li></ul>',
+        },
+        fieldsEn: {
+          title: 'Decoupled Content / Location Architecture',
+          summary:
+            'A single Content can be placed at multiple Locations in the tree without duplication, keeping one canonical mainLocation and automatic 301 redirects.',
+          body: '<p><strong>TheCmsProject</strong> cleanly separates domain data (<code>Content</code>) from its tree placement (<code>Location</code>).</p><ul><li><strong>Native multi-placement</strong>: mount the same article across several sections with a single source of truth.</li><li><strong>Container vs Leaf types</strong>: folders and user groups accept children while leaf types like users or articles cannot.</li><li><strong>Verified performance</strong>: materialized paths indexed with <code>varchar_pattern_ops</code> resolve subtrees and breadcrumbs in under 0.1 ms across 50,000 nodes.</li></ul>',
+        },
+        parent: siteRootLoc,
+      });
+      await registerAliases(archNode.id, '/architecture', '/en/architecture');
+
+      const secNode = await createSeedNode({
+        contentTypeId: articleType.id,
+        sectionId: contentSection.id,
+        nameFr: 'Sécurité par conception (RBAC/ABAC & Anonyme sans session)',
+        nameEn: 'Security by Design (RBAC/ABAC & Sessionless Anonymous)',
+        fieldsFr: {
+          title: 'Sécurité par conception (RBAC/ABAC & Anonyme sans session)',
+          summary:
+            'Modèle Deny-by-default évalué côté serveur : droits par modules/fonctions, rôles hérités par groupes, utilisateur Anonyme sans session et protection OWASP ASVS.',
+          body: '<p>Chaque fonctionnalité du CMS est découpée en <strong>module + fonction</strong> (ex. <code>content:publish</code>, <code>site:login</code>) avec limitations par sous-arbre, section, type de contenu ou langue.</p><ul><li><strong>Utilisateur Anonyme sans session</strong> : le groupe <em>Anonyme</em> porte le rôle <code>anonymous</code> (<code>site:login</code> limité à la section <code>content</code>) ; il gouverne la lecture publique sans jamais générer de JWT ni de cookie.</li><li><strong>Authentification durcie</strong> : Argon2id, 2FA TOTP chiffrée AES-256-GCM, rotation des refresh tokens avec détection de vol.</li><li><strong>Défense en profondeur</strong> : validateur HTML5 serveur <code>parse5</code> pour CKEditor 5, vérification magic bytes + <code>sharp</code> pour les médias, protection anti-SSRF sur les webhooks.</li></ul>',
+        },
+        fieldsEn: {
+          title: 'Security by Design (RBAC/ABAC & Sessionless Anonymous)',
+          summary:
+            'Server-side Deny-by-default authorization: module/function policies, group-inherited roles, sessionless Anonymous actor, and OWASP ASVS controls.',
+          body: '<p>Every CMS capability is modeled as a <strong>module + function</strong> pair (e.g. <code>content:publish</code>, <code>site:login</code>) scoped by subtree, section, content type, or language.</p><ul><li><strong>Sessionless Anonymous user</strong>: the <em>Anonymous</em> group holds the <code>anonymous</code> role (<code>site:login</code> restricted to the <code>content</code> section), enabling public reading without ever issuing a session or token.</li><li><strong>Hardened authentication</strong>: Argon2id, AES-256-GCM encrypted TOTP 2FA, and refresh token rotation with reuse detection.</li><li><strong>Defense in depth</strong>: server-side <code>parse5</code> HTML5 allowlist for CKEditor 5, magic bytes + <code>sharp</code> media pipeline, and anti-SSRF webhook validation.</li></ul>',
+        },
+        parent: siteRootLoc,
+      });
+      await registerAliases(secNode.id, '/securite', '/en/security');
+
+      const themesNode = await createSeedNode({
+        contentTypeId: articleType.id,
+        sectionId: contentSection.id,
+        nameFr: 'Moteur hiérarchique de Thèmes & Designs',
+        nameEn: 'Hierarchical Themes & Designs Engine',
+        fieldsFr: {
+          title: 'Moteur hiérarchique de Thèmes & Designs',
+          summary:
+            'Combinez plusieurs thèmes dans un Design et basculez l’apparence complète d’un site sans toucher au code des contenus.',
+          body: '<p>Ce site utilise actuellement le Design <strong><code>showcase_site</code></strong> dont la pile de thèmes est <code>acme.corporate → core.default</code>.</p><ul><li><strong>Surcharge ciblée</strong> : <code>acme.corporate</code> ne redéfinit que l’en-tête, le Hero d’accueil, les articles et les rubriques.</li><li><strong>Fallback garanti</strong> : tous les autres <code>ContentTypes</code> et les 20 <code>FieldTypes</code> officiels héritent automatiquement de <code>core.default</code>.</li><li><strong>Essayez maintenant</strong> : ouvrez le Back-office → <em>Sites &amp; Designs</em>, passez le site principal sur <code>default_site</code> puis rechargez cette page !</li></ul>',
+        },
+        fieldsEn: {
+          title: 'Hierarchical Themes & Designs Engine',
+          summary:
+            'Compose multiple themes into a Design and switch the entire look and feel of a site without modifying content code.',
+          body: '<p>This site currently uses the <strong><code>showcase_site</code></strong> Design with theme chain <code>acme.corporate → core.default</code>.</p><ul><li><strong>Targeted overrides</strong>: <code>acme.corporate</code> only overrides the header, homepage Hero, articles, and folders.</li><li><strong>Guaranteed fallback</strong>: all other <code>ContentTypes</code> and all 20 official <code>FieldTypes</code> automatically inherit from <code>core.default</code>.</li><li><strong>Try it now</strong>: open Admin → <em>Sites &amp; Designs</em>, switch the default site to <code>default_site</code>, and refresh this page!</li></ul>',
+        },
+        parent: siteRootLoc,
+      });
+      await registerAliases(themesNode.id, '/themes-et-designs', '/en/themes-and-designs');
+
+      const guidesFolder = await createSeedNode({
+        contentTypeId: folderType.id,
+        sectionId: contentSection.id,
+        nameFr: 'Guides & Fonctionnalités',
+        nameEn: 'Guides & Features',
+        fieldsFr: { name: 'Guides & Fonctionnalités' },
+        fieldsEn: { name: 'Guides & Features' },
+        parent: siteRootLoc,
+      });
+      await registerAliases(guidesFolder.id, '/guides', '/en/guides');
+
+      const workflowGuide = await createSeedNode({
+        contentTypeId: articleType.id,
+        sectionId: contentSection.id,
+        nameFr: 'Versioning, Multi-langue (i18n) & Workflow éditorial',
+        nameEn: 'Versioning, Multi-language (i18n) & Editorial Workflow',
+        fieldsFr: {
+          title: 'Versioning, Multi-langue (i18n) & Workflow éditorial',
+          summary:
+            'Éditez en brouillon sans impacter la version publiée, comparez les révisions champ par champ et traduisez nativement chaque contenu.',
+          body: '<p>Chaque contenu conserve un historique immuable de versions (<code>DRAFT</code>, <code>PUBLISHED</code>, <code>ARCHIVED</code>) avec diff visuel, restauration en brouillon, workflow multi-étapes (<em>Soumettre → Approuver → Publier</em>) et publication programmée en UTC.</p>',
+        },
+        fieldsEn: {
+          title: 'Versioning, Multi-language (i18n) & Editorial Workflow',
+          summary:
+            'Edit drafts without impacting live versions, diff revisions field by field, and translate every content natively.',
+          body: '<p>Every content maintains an immutable version history (<code>DRAFT</code>, <code>PUBLISHED</code>, <code>ARCHIVED</code>) with field-level diff, draft restore, multi-step review workflow, and scheduled UTC publication.</p>',
+        },
+        parent: guidesFolder,
+      });
+      await registerAliases(
+        workflowGuide.id,
+        '/guides/versioning-et-workflow',
+        '/en/guides/versioning-and-workflow',
+      );
+
+      const pluginsGuide = await createSeedNode({
+        contentTypeId: articleType.id,
+        sectionId: contentSection.id,
+        nameFr: 'Plugin SDK, Médiathèque sécurisée & Multi-sites',
+        nameEn: 'Plugin SDK, Secure Media Library & Multi-site',
+        fieldsFr: {
+          title: 'Plugin SDK, Médiathèque sécurisée & Multi-sites',
+          summary:
+            'Étendez le CMS avec des plugins à capacités déclaratives, gérez vos médias en sécurité (RustFS/S3) et pilotez plusieurs sites depuis un seul arbre.',
+          body: '<p>Le <code>@cms/plugin-sdk</code> isole chaque plugin par capacités (ex. <code>seo-meta</code> et <code>webhook-revalidator</code> signé HMAC-SHA256). La médiathèque vérifie les <em>magic bytes</em>, bloque les SVG malveillants et ré-encode les images en WebP via <code>sharp</code>.</p>',
+        },
+        fieldsEn: {
+          title: 'Plugin SDK, Secure Media Library & Multi-site',
+          summary:
+            'Extend the CMS with capability-gated plugins, store media securely (RustFS/S3), and run multiple sites from one tree.',
+          body: '<p><code>@cms/plugin-sdk</code> sandboxes plugins by declared capabilities (e.g. <code>seo-meta</code> and HMAC-SHA256 signed <code>webhook-revalidator</code>). The media library enforces magic bytes checks, blocks unsafe SVGs, and generates WebP variants via <code>sharp</code>.</p>',
+        },
+        parent: guidesFolder,
+      });
+      await registerAliases(
+        pluginsGuide.id,
+        '/guides/plugins-et-mediatheque',
+        '/en/guides/plugins-and-media',
+      );
+    }
   }
 }
 

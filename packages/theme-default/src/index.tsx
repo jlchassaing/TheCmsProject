@@ -169,7 +169,11 @@ function DefaultColorField({ value }: FieldTemplateProps): ReactElement {
 function DefaultBreadcrumb({
   items,
 }: {
-  readonly items: readonly { readonly id: string; readonly label: string }[];
+  readonly items: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly href?: string;
+  }[];
 }): ReactElement {
   return (
     <nav
@@ -179,7 +183,16 @@ function DefaultBreadcrumb({
       {items.map((item, idx) => (
         <span key={item.id}>
           {idx > 0 ? ' / ' : ''}
-          <span>{item.label}</span>
+          {item.href && idx < items.length - 1 ? (
+            <a
+              href={item.href}
+              style={{ color: 'var(--cms-color-primary)', textDecoration: 'none' }}
+            >
+              {item.label}
+            </a>
+          ) : (
+            <span>{item.label}</span>
+          )}
         </span>
       ))}
     </nav>
