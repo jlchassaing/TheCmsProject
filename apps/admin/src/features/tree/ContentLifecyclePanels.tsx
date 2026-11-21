@@ -294,7 +294,7 @@ export function ContentLifecyclePanels({
         </div>
       ) : null}
 
-      {sectionKey === 'media' ? (
+      {sectionKey === 'media' && activeLocation.isContainer !== false ? (
         <form onSubmit={(e) => void handleUploadMedia(e)} style={cardStyle}>
           <h3 style={{ margin: 0 }}>
             Téléverser un média sécurisé (Magic bytes + Sharp + S3/Local)

@@ -4,8 +4,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { createDefaultFieldTypeRegistry, type FieldTypeRegistry } from '@cms/field-types';
+import { PluginManager } from '@cms/plugin-sdk';
+import { seoMetaPlugin } from '@cms/plugin-seo-meta';
 import type { AuthenticatedActor } from '@cms/shared-types';
-import { locationPathStringSchema, simpleIdentifierSchema, uuidSchema } from '@cms/validation';
+import {
+  designTokenOverridesSchema,
+  locationPathStringSchema,
+  namespacedIdentifierSchema,
+  simpleIdentifierSchema,
+  uuidSchema,
+} from '@cms/validation';
 import { resolveAllowedAdminOrigins } from '../app';
 import type { ApiEnv } from '../config/env';
 import type { CmsDatabase } from '../db/client';
@@ -13,11 +21,13 @@ import { policies, roles, sections, users } from '../db/schema/index';
 import { ForbiddenError, UnauthorizedError, ValidationError } from '../errors/domain-errors';
 import { AuthService } from '../modules/auth/auth.service';
 import { ContentTypeService } from '../modules/content-types/content-type.service';
+import { signPreviewToken } from '../modules/delivery/delivery.service';
 import { UrlAliasService } from '../modules/i18n/url-alias.service';
 import { LocationTreeService } from '../modules/locations/location-tree.service';
 import { MAX_MEDIA_UPLOAD_BYTES, MediaService } from '../modules/media/media.service';
 import { createStorageAdapter } from '../modules/media/storage.adapter';
 import { RbacService } from '../modules/rbac/rbac.service';
+import { SiteDesignService } from '../modules/sites/site-design.service';
 import { ContentVersioningService } from '../modules/versioning/versioning.service';
 import { WorkflowService } from '../modules/workflow/workflow.service';
 import { AuditService } from '../security/audit';
@@ -99,10 +109,16 @@ export async function registerAdminRoutes(
   const pdp = new PolicyDecisionPoint();
   const audit = new AuditService(deps.db);
   const fieldTypes = deps.fieldTypes ?? createDefaultFieldTypeRegistry();
+  const pluginManager = new PluginManager();
+  await pluginManager.register(seoMetaPlugin);
+  for (const pluginFt of pluginManager.getRegisteredFieldTypes()) {
+    fieldTypes.register(pluginFt);
+  }
   const authService = new AuthService(deps.db, deps.env, audit);
   const contentTypeService = new ContentTypeService(deps.db, pdp, fieldTypes, audit);
   const locationTreeService = new LocationTreeService(deps.db, pdp, fieldTypes, audit);
   const rbacService = new RbacService(deps.db, pdp, audit);
+  const siteDesignService = new SiteDesignService(deps.db, pdp, audit);
   const urlAliasService = new UrlAliasService(deps.db, pdp, audit);
   const versioningService = new ContentVersioningService(
     deps.db,
@@ -355,6 +371,38 @@ export async function registerAdminRoutes(
         { ip: request.ip, requestId: request.id },
       );
       return reply.status(201).send(created);
+    },
+  );
+
+  app.patch(
+    '/content-types/:identifier',
+    {
+      schema: {
+        tags: ['ContentTypes'],
+        summary:
+          'Met à jour les capacités conteneur (isContainer / allowedChildTypes) d’un ContentType',
+        params: z.object({ identifier: simpleIdentifierSchema }),
+        body: z
+          .object({
+            isContainer: z.boolean(),
+            allowedChildTypes: z.array(simpleIdentifierSchema).nullable().optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return contentTypeService.updateContainerConfig(
+        actor,
+        request.params.identifier,
+        {
+          isContainer: request.body.isContainer,
+          ...(request.body.allowedChildTypes !== undefined
+            ? { allowedChildTypes: request.body.allowedChildTypes }
+            : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
     },
   );
 
@@ -1117,6 +1165,210 @@ export async function registerAdminRoutes(
         .header('Content-Security-Policy', 'sandbox')
         .header('Content-Disposition', `inline; filename="${file.filename}"`)
         .send(file.buffer);
+    },
+  );
+
+  // --- 8. Multi-sites, Designs hiérarchiques, Plugins & Preview sécurisée (M4) ---
+
+  app.get(
+    '/designs',
+    { schema: { tags: ['Sites & Designs'], summary: 'Liste les Designs hiérarchiques' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      return siteDesignService.listDesigns(actor);
+    },
+  );
+
+  app.post(
+    '/designs',
+    {
+      schema: {
+        tags: ['Sites & Designs'],
+        summary: 'Crée un Design hiérarchique (chaîne de thèmes + Design Tokens validés)',
+        body: z
+          .object({
+            identifier: simpleIdentifierSchema,
+            name: z.record(z.string(), z.string().min(1).max(120)),
+            description: z.record(z.string(), z.string().max(500)).optional(),
+            target: z.enum(['site', 'admin']),
+            themes: z.array(namespacedIdentifierSchema).min(1).max(16),
+            tokenOverrides: designTokenOverridesSchema.optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      const created = await siteDesignService.createDesign(
+        actor,
+        {
+          identifier: request.body.identifier,
+          name: request.body.name,
+          ...(request.body.description ? { description: request.body.description } : {}),
+          target: request.body.target,
+          themes: request.body.themes,
+          ...(request.body.tokenOverrides ? { tokenOverrides: request.body.tokenOverrides } : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.patch(
+    '/designs/:identifier',
+    {
+      schema: {
+        tags: ['Sites & Designs'],
+        summary: 'Met à jour les thèmes et Design Tokens CSS d’un Design',
+        params: z.object({ identifier: simpleIdentifierSchema }),
+        body: z
+          .object({
+            themes: z.array(namespacedIdentifierSchema).min(1).max(16).optional(),
+            tokenOverrides: designTokenOverridesSchema.optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return siteDesignService.updateDesign(
+        actor,
+        request.params.identifier,
+        {
+          ...(request.body.themes ? { themes: request.body.themes } : {}),
+          ...(request.body.tokenOverrides ? { tokenOverrides: request.body.tokenOverrides } : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  app.get(
+    '/sites',
+    { schema: { tags: ['Sites & Designs'], summary: 'Liste tous les Sites configurés' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      return siteDesignService.listSites(actor);
+    },
+  );
+
+  app.post(
+    '/sites',
+    {
+      schema: {
+        tags: ['Sites & Designs'],
+        summary: 'Crée un nouveau Site multi-racine rattaché à une Location et un Design',
+        body: z
+          .object({
+            identifier: simpleIdentifierSchema,
+            name: z.string().trim().min(2).max(120),
+            rootLocationPublicId: uuidSchema,
+            designIdentifier: simpleIdentifierSchema,
+            hostnames: z.array(z.string().trim().min(1).max(255)).min(1).max(32),
+            defaultLanguage: z.string().min(2).max(16).default('fr-FR'),
+            enabledLanguages: z.array(z.string().min(2).max(16)).min(1).max(32).default(['fr-FR']),
+          })
+          .strict(),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      const created = await siteDesignService.createSite(actor, request.body, {
+        ip: request.ip,
+        requestId: request.id,
+      });
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.patch(
+    '/sites/:identifier',
+    {
+      schema: {
+        tags: ['Sites & Designs'],
+        summary: 'Met à jour le Design, les hôtes ou les langues d’un Site',
+        params: z.object({ identifier: simpleIdentifierSchema }),
+        body: z
+          .object({
+            name: z.string().trim().min(2).max(120).optional(),
+            designIdentifier: simpleIdentifierSchema.optional(),
+            hostnames: z.array(z.string().trim().min(1).max(255)).min(1).max(32).optional(),
+            defaultLanguage: z.string().min(2).max(16).optional(),
+            enabledLanguages: z.array(z.string().min(2).max(16)).min(1).max(32).optional(),
+            isActive: z.boolean().optional(),
+          })
+          .strict(),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return siteDesignService.updateSite(
+        actor,
+        request.params.identifier,
+        {
+          ...(request.body.name !== undefined ? { name: request.body.name } : {}),
+          ...(request.body.designIdentifier !== undefined
+            ? { designIdentifier: request.body.designIdentifier }
+            : {}),
+          ...(request.body.hostnames !== undefined ? { hostnames: request.body.hostnames } : {}),
+          ...(request.body.defaultLanguage !== undefined
+            ? { defaultLanguage: request.body.defaultLanguage }
+            : {}),
+          ...(request.body.enabledLanguages !== undefined
+            ? { enabledLanguages: request.body.enabledLanguages }
+            : {}),
+          ...(request.body.isActive !== undefined ? { isActive: request.body.isActive } : {}),
+        },
+        { ip: request.ip, requestId: request.id },
+      );
+    },
+  );
+
+  app.get(
+    '/plugins',
+    { schema: { tags: ['Plugins'], summary: 'Liste les plugins chargés et leurs capacités' } },
+    async (request) => {
+      const actor = await requireActor(request);
+      pdp.assertCan(actor, { module: 'content_type', action: 'read' });
+      return pluginManager.listPlugins();
+    },
+  );
+
+  app.post(
+    '/contents/:contentId/versions/:versionNo/preview-token',
+    {
+      schema: {
+        tags: ['Versioning & Workflow'],
+        summary:
+          'Génère un jeton signé HMAC-SHA256 (15 min) pour prévisualiser un brouillon sur le Front',
+        params: z.object({
+          contentId: uuidSchema,
+          versionNo: z.coerce.number().int().min(1),
+        }),
+        body: z
+          .object({
+            languageCode: z.string().min(2).max(16).default('fr-FR'),
+            siteIdentifier: simpleIdentifierSchema.default('default'),
+          })
+          .strict()
+          .default({ languageCode: 'fr-FR', siteIdentifier: 'default' }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      pdp.assertCan(actor, { module: 'content', action: 'read' });
+      const token = signPreviewToken(
+        {
+          contentId: request.params.contentId,
+          versionNo: request.params.versionNo,
+          languageCode: request.body.languageCode,
+          siteIdentifier: request.body.siteIdentifier,
+        },
+        deps.env.JWT_SIGNING_SECRET,
+        900,
+      );
+      return { token, expiresInSeconds: 900 };
     },
   );
 }

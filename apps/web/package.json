@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cms/plugin-webhook-revalidator": "workspace:*",
     "@cms/shared-types": "workspace:*",
+    "@cms/theme-default": "workspace:*",
+    "@cms/theme-engine": "workspace:*",
     "@cms/validation": "workspace:*",
     "next": "^15.2.3",
     "react": "^19.0.0",

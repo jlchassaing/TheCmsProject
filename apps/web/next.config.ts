@@ -8,7 +8,13 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  transpilePackages: ['@cms/shared-types', '@cms/validation'],
+  transpilePackages: [
+    '@cms/shared-types',
+    '@cms/validation',
+    '@cms/theme-engine',
+    '@cms/theme-default',
+    '@cms/plugin-webhook-revalidator',
+  ],
   async headers() {
     return [
       {

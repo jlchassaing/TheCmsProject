@@ -162,6 +162,7 @@ export class AdminApiClient {
       identifier: string;
       name: Record<string, string>;
       isContainer: boolean;
+      allowedChildTypes: readonly string[] | null;
       fields: readonly FieldDefinitionDto[];
     }[]
   > {
@@ -171,6 +172,19 @@ export class AdminApiClient {
   public async createContentType(payload: Record<string, unknown>): Promise<unknown> {
     return this.request('/api/v1/admin/content-types', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async updateContentTypeContainer(
+    identifier: string,
+    payload: {
+      readonly isContainer: boolean;
+      readonly allowedChildTypes?: readonly string[] | null;
+    },
+  ): Promise<unknown> {
+    return this.request(`/api/v1/admin/content-types/${identifier}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     });
   }
@@ -456,6 +470,99 @@ export class AdminApiClient {
     return this.request('/api/v1/admin/media/upload', {
       method: 'POST',
       body: formData,
+    });
+  }
+
+  // --- M4 : Sites (Multi-sites), Designs hiérarchiques, Plugins & Preview ---
+
+  public async listDesigns(): Promise<
+    readonly {
+      id: string;
+      identifier: string;
+      name: Record<string, string>;
+      target: 'site' | 'admin';
+      themes: readonly string[];
+      tokenOverrides: Record<string, string>;
+      isSystem: boolean;
+    }[]
+  > {
+    return this.request('/api/v1/admin/designs');
+  }
+
+  public async createDesign(payload: {
+    readonly identifier: string;
+    readonly name: Record<string, string>;
+    readonly target: 'site' | 'admin';
+    readonly themes: readonly string[];
+    readonly tokenOverrides?: Record<string, string>;
+  }): Promise<unknown> {
+    return this.request('/api/v1/admin/designs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async listSites(): Promise<
+    readonly {
+      id: string;
+      identifier: string;
+      name: string;
+      rootLocationPublicId: string;
+      rootPathString: string;
+      designIdentifier: string;
+      hostnames: readonly string[];
+      defaultLanguage: string;
+      enabledLanguages: readonly string[];
+      isActive: boolean;
+    }[]
+  > {
+    return this.request('/api/v1/admin/sites');
+  }
+
+  public async createSite(payload: {
+    readonly identifier: string;
+    readonly name: string;
+    readonly rootLocationPublicId: string;
+    readonly designIdentifier: string;
+    readonly hostnames: readonly string[];
+    readonly defaultLanguage: string;
+    readonly enabledLanguages: readonly string[];
+  }): Promise<unknown> {
+    return this.request('/api/v1/admin/sites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async updateSite(
+    identifier: string,
+    payload: { readonly designIdentifier?: string; readonly isActive?: boolean },
+  ): Promise<unknown> {
+    return this.request(`/api/v1/admin/sites/${identifier}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async listPlugins(): Promise<
+    readonly {
+      id: string;
+      name: string;
+      version: string;
+      capabilities: readonly string[];
+    }[]
+  > {
+    return this.request('/api/v1/admin/plugins');
+  }
+
+  public async createPreviewToken(
+    contentId: string,
+    versionNo: number,
+    payload: { readonly languageCode?: string; readonly siteIdentifier?: string } = {},
+  ): Promise<{ readonly token: string; readonly expiresInSeconds: number }> {
+    return this.request(`/api/v1/admin/contents/${contentId}/versions/${versionNo}/preview-token`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   }
 

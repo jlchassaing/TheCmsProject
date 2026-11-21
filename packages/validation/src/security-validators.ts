@@ -205,6 +205,94 @@ export const safePublicUrlSchema = z
   .refine(isSafePublicUrl, 'URL invalide ou protocole non autorisé.');
 
 /**
+ * Vérifie si une adresse IPv4 littérale appartient à une plage privée, loopback ou link-local.
+ *
+ * @security Protège contre le SSRF vers les réseaux internes (`127.0.0.0/8`, `10.0.0.0/8`,
+ *           `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16` metadata cloud, `0.0.0.0/8`).
+ */
+function isPrivateOrReservedIpv4(hostname: string): boolean {
+  const parts = hostname.split('.');
+  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p))) {
+    return false;
+  }
+  const nums = parts.map((p) => Number(p));
+  const [a, b] = nums;
+  if (a === undefined || b === undefined || nums.some((n) => n < 0 || n > 255)) {
+    return true;
+  }
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  return false;
+}
+
+/**
+ * Valide qu'une URL sortante de Webhook est sûre contre les attaques **SSRF** (OWASP A10).
+ *
+ * @security
+ * - Autorise uniquement `https:` (ou `http:` exclusivement si `allowInsecureHttp = true` en dev).
+ * - Bloque `localhost`, `*.local`, `*.internal`, IPv6 loopback/ULA (`::1`, `fc00::/7`, `fe80::/10`),
+ *   et toutes les plages IPv4 privées/loopback/metadata (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`,
+ *   `192.168.0.0/16`, `169.254.169.254`).
+ * - Refuse les identifiants intégrés dans l'URL (`user:pass@host`).
+ */
+export function isSafeWebhookUrl(rawUrl: string, allowInsecureHttp = false): boolean {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || trimmed.length > 2048 || hasAsciiControlChar(trimmed)) {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  const allowedProtocol =
+    parsed.protocol === 'https:' || (allowInsecureHttp && parsed.protocol === 'http:');
+  if (!allowedProtocol) {
+    return false;
+  }
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal' ||
+    host === '::1' ||
+    host === '::' ||
+    host.startsWith('fc') ||
+    host.startsWith('fd') ||
+    host.startsWith('fe80:') ||
+    host.startsWith('::ffff:127.') ||
+    host.startsWith('::ffff:10.') ||
+    host.startsWith('::ffff:192.168.') ||
+    host.startsWith('::ffff:169.254.')
+  ) {
+    return false;
+  }
+
+  if (isPrivateOrReservedIpv4(host)) {
+    return false;
+  }
+
+  return true;
+}
+
+/** Schéma Zod validant une URL de Webhook HTTPS protégée contre le SSRF. */
+export const safeWebhookUrlSchema = z
+  .string()
+  .trim()
+  .refine((u) => isSafeWebhookUrl(u, false), 'URL Webhook invalide ou bloquée (protection SSRF).');
+
+/**
  * Vérifie qu'une valeur de Design Token CSS est strictement conforme à sa catégorie
  * et ne contient aucun vecteur d'injection CSS.
  *

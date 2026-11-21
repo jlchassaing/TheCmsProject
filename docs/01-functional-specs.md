@@ -32,7 +32,9 @@ L'architecture métier repose sur deux principes fondateurs :
 
 ### 3.1 `ContentType` et `FieldDefinition`
 
-Un **`ContentType`** définit le schéma d'une famille de contenus (ex. `folder`, `page`, `article`, `image`, `landing_page`, `site_root`).
+Un **`ContentType`** définit le schéma d'une famille de contenus (ex. `folder`, `page`, `article`, `image`, `landing_page`, `site_root`, `user_group`, `user`).
+
+- **Capacité conteneur (`isContainer` & `allowedChildTypes`)** : chaque `ContentType` indique s'il peut contenir d'autres contenus sous lui dans l'arbre de `Locations` (ex. `folder`, `site_root`, `page`, `user_group` ont `isContainer = true`, alors que `user`, `article`, `image`, `file`, `video` ont `isContainer = false` et ne peuvent avoir aucun enfant). Un conteneur peut en outre restreindre la liste des `ContentTypes` enfants autorisés (`allowedChildTypes`, ex. `user_group` n'accepte que `user_group` et `user`). Cette règle est appliquée strictement côté serveur (création, multi-placement, déplacement et upload média) et reflétée dans l'interface Back-office.
 
 Il est composé de **`FieldDefinitions`** ordonnées et regroupées par onglets/groupes :
 

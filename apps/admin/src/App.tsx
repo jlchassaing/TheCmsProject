@@ -8,6 +8,7 @@ import { adminApi, type AdminSessionUser } from './api/client';
 import { LoginScreen, MfaSecurityPanel } from './features/auth/AuthScreens';
 import { ContentTypesPanel } from './features/content-types/ContentTypesPanel';
 import { AuditLogsPanel, RbacPanel } from './features/rbac/RbacAndAuditPanels';
+import { SitesAndDesignsPanel } from './features/sites/SitesAndDesignsPanel';
 import {
   LocationTreeSidebar,
   LocationWorkspacePanel,
@@ -102,6 +103,8 @@ function AuthenticatedAdminShell({
             selectedLocation={currentSelected}
             fieldUiRegistry={fieldUiRegistry}
           />
+        ) : activeNav === 'sites' ? (
+          <SitesAndDesignsPanel />
         ) : activeNav === 'content-types' ? (
           <ContentTypesPanel />
         ) : activeNav === 'rbac' ? (

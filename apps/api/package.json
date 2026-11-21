@@ -16,6 +16,8 @@
     "@aws-sdk/client-s3": "^3.1175.0",
     "@cms/field-types": "workspace:*",
     "@cms/plugin-sdk": "workspace:*",
+    "@cms/plugin-seo-meta": "workspace:*",
+    "@cms/plugin-webhook-revalidator": "workspace:*",
     "@cms/richtext-ckeditor": "workspace:*",
     "@cms/shared-types": "workspace:*",
     "@cms/validation": "workspace:*",

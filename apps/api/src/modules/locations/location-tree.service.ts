@@ -328,6 +328,8 @@ export class LocationTreeService {
           hidden: createdLocation.hidden,
           invisible: createdLocation.invisible,
           isMain: true,
+          contentTypeIdentifier: contentType.identifier,
+          isContainer: contentType.isContainer,
         },
       };
     });
@@ -369,6 +371,14 @@ export class LocationTreeService {
       }
       if (!parentRow.parentType.isContainer) {
         throw new DomainConflictError("La Location cible n'est pas un conteneur.");
+      }
+      if (
+        parentRow.parentType.allowedChildTypes &&
+        !parentRow.parentType.allowedChildTypes.includes(contentRow.contentType.identifier)
+      ) {
+        throw new DomainConflictError(
+          `Le ContentType "${contentRow.contentType.identifier}" n'est pas autorisé sous "${parentRow.parentType.identifier}".`,
+        );
       }
 
       this.pdp.assertCan(actor, {
@@ -488,6 +498,14 @@ export class LocationTreeService {
       }
       if (!targetRow.parentType.isContainer) {
         throw new DomainConflictError("La Location cible n'est pas un conteneur.");
+      }
+      if (
+        targetRow.parentType.allowedChildTypes &&
+        !targetRow.parentType.allowedChildTypes.includes(sourceRow.contentType.identifier)
+      ) {
+        throw new DomainConflictError(
+          `Le ContentType "${sourceRow.contentType.identifier}" n'est pas autorisé sous "${targetRow.parentType.identifier}".`,
+        );
       }
 
       // INVARIANT : prévention stricte de cycle hiérarchique
@@ -794,6 +812,7 @@ export class LocationTreeService {
         location: locations,
         mainLocationId: contents.mainLocationId,
         contentTypeIdentifier: contentTypes.identifier,
+        isContainer: contentTypes.isContainer,
       })
       .from(locations)
       .innerJoin(contents, eq(locations.contentId, contents.id))
@@ -824,6 +843,7 @@ export class LocationTreeService {
         ? { contentName: namesByContentId.get(row.location.contentId)! }
         : {}),
       contentTypeIdentifier: row.contentTypeIdentifier,
+      isContainer: row.isContainer,
     }));
   }
 
@@ -885,6 +905,7 @@ export class LocationTreeService {
           ? { contentName: namesByContentId.get(row.content.id)! }
           : {}),
         contentTypeIdentifier: row.contentType.identifier,
+        isContainer: row.contentType.isContainer,
       };
     };
 
@@ -938,6 +959,7 @@ export class LocationTreeService {
         ? { contentName: namesByContentId.get(row.content.id)! }
         : {}),
       contentTypeIdentifier: row.contentType.identifier,
+      isContainer: row.contentType.isContainer,
     };
   }
 
@@ -1068,6 +1090,7 @@ export class LocationTreeService {
         location: locations,
         mainLocationId: contents.mainLocationId,
         contentTypeIdentifier: contentTypes.identifier,
+        isContainer: contentTypes.isContainer,
       })
       .from(locations)
       .innerJoin(contents, eq(locations.contentId, contents.id))
@@ -1097,6 +1120,7 @@ export class LocationTreeService {
         ? { contentName: namesByContentId.get(row.location.contentId)! }
         : {}),
       contentTypeIdentifier: row.contentTypeIdentifier,
+      isContainer: row.isContainer,
     }));
   }
 

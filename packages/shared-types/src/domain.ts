@@ -53,6 +53,8 @@ export interface LocationDto {
   readonly contentName?: string;
   /** Identifiant du `ContentType` associé (ex. `folder`, `user_group`, `site_root`). */
   readonly contentTypeIdentifier?: string;
+  /** Indique si le `ContentType` de ce nœud est un conteneur pouvant accueillir des enfants dans l'arbre. */
+  readonly isContainer?: boolean;
 }
 
 /**

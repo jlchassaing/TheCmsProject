@@ -152,6 +152,63 @@ export class ContentTypeService {
   }
 
   /**
+   * Met à jour la caractéristique conteneur (`isContainer` et `allowedChildTypes`) d'un `ContentType`.
+   *
+   * @security Exige `content_type:manage` et journalise l'opération dans `audit_logs`.
+   */
+  public async updateContainerConfig(
+    actor: AuthenticatedActor,
+    identifier: string,
+    input: {
+      readonly isContainer: boolean;
+      readonly allowedChildTypes?: string[] | null;
+    },
+    meta: { readonly ip?: string | null; readonly requestId?: string | null } = {},
+  ) {
+    this.pdp.assertCan(actor, { module: 'content_type', action: 'manage' });
+
+    const [existing] = await this.db
+      .select()
+      .from(contentTypes)
+      .where(eq(contentTypes.identifier, identifier))
+      .limit(1);
+    if (!existing) {
+      throw new NotFoundError(`ContentType "${identifier}" introuvable.`);
+    }
+
+    const [updated] = await this.db
+      .update(contentTypes)
+      .set({
+        isContainer: input.isContainer,
+        ...(input.allowedChildTypes !== undefined
+          ? { allowedChildTypes: input.isContainer ? input.allowedChildTypes : null }
+          : !input.isContainer
+            ? { allowedChildTypes: null }
+            : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(contentTypes.id, existing.id))
+      .returning();
+
+    await this.audit.record({
+      actorUserId: actor.userId,
+      actorIp: meta.ip ?? null,
+      requestId: meta.requestId ?? null,
+      action: 'content_type.container_updated',
+      targetType: 'content_type',
+      targetId: existing.id,
+      status: 'SUCCESS',
+      metadata: {
+        identifier,
+        isContainer: input.isContainer,
+        allowedChildTypes: input.allowedChildTypes ?? null,
+      },
+    });
+
+    return updated;
+  }
+
+  /**
    * Récupère un `ContentType` et ses champs par identifiant technique.
    */
   public async getByIdentifier(actor: AuthenticatedActor, identifier: string) {

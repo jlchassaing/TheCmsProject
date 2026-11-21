@@ -17,6 +17,7 @@ export function ContentTypesPanel(): ReactElement {
   const [identifier, setIdentifier] = useState('');
   const [nameFr, setNameFr] = useState('');
   const [isContainer, setIsContainer] = useState(false);
+  const [allowedChildTypesRaw, setAllowedChildTypesRaw] = useState('');
   const [fields, setFields] = useState<DraftFieldRow[]>([
     { identifier: 'title', fieldType: 'core.text', labelFr: 'Titre', isRequired: true },
   ]);
@@ -31,14 +32,35 @@ export function ContentTypesPanel(): ReactElement {
     queryFn: () => adminApi.listFieldTypes(),
   });
 
+  const handleToggleContainer = async (ctIdentifier: string, nextValue: boolean): Promise<void> => {
+    setMessage(null);
+    try {
+      await adminApi.updateContentTypeContainer(ctIdentifier, { isContainer: nextValue });
+      setMessage(
+        `ContentType "${ctIdentifier}" mis à jour : ${nextValue ? 'Conteneur (accepte des sous-contenus)' : 'Feuille (ne peut pas contenir de sous-contenus)'}.`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ['content-types'] });
+      await queryClient.invalidateQueries({ queryKey: ['location-children'] });
+    } catch (err) {
+      setMessage(
+        err instanceof ApiProblemError ? err.problem.detail : 'Erreur mise à jour ContentType.',
+      );
+    }
+  };
+
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setMessage(null);
+    const parsedAllowed = allowedChildTypesRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
     try {
       await adminApi.createContentType({
         identifier,
         name: { 'fr-FR': nameFr },
         isContainer,
+        ...(isContainer && parsedAllowed.length > 0 ? { allowedChildTypes: parsedAllowed } : {}),
         fields: fields.map((f, index) => ({
           identifier: f.identifier,
           fieldType: f.fieldType,
@@ -49,6 +71,7 @@ export function ContentTypesPanel(): ReactElement {
       });
       setIdentifier('');
       setNameFr('');
+      setAllowedChildTypesRaw('');
       setMessage('ContentType créé avec succès.');
       await queryClient.invalidateQueries({ queryKey: ['content-types'] });
     } catch (err) {
@@ -74,8 +97,41 @@ export function ContentTypesPanel(): ReactElement {
               borderRadius: 'var(--cms-radius-md)',
             }}
           >
-            <strong>{ct.name['fr-FR'] ?? ct.identifier}</strong> (<code>{ct.identifier}</code>)
-            {ct.isContainer ? ' — Conteneur' : ''}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <strong>{ct.name['fr-FR'] ?? ct.identifier}</strong> (<code>{ct.identifier}</code>)
+                {' — '}
+                {ct.isContainer ? (
+                  <span style={{ color: '#065f46', fontWeight: 600 }}>
+                    Conteneur (peut contenir d&apos;autres contenus)
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--cms-color-muted)' }}>
+                    Feuille (ne peut pas contenir de sous-contenus)
+                  </span>
+                )}
+                {ct.isContainer && ct.allowedChildTypes?.length ? (
+                  <span style={{ fontSize: '0.8rem', marginLeft: '0.5rem' }}>
+                    — Enfants autorisés : <code>{ct.allowedChildTypes.join(', ')}</code>
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleToggleContainer(ct.identifier, !ct.isContainer)}
+                style={{ fontSize: '0.8rem' }}
+              >
+                {ct.isContainer ? 'Passer en Feuille' : 'Passer en Conteneur'}
+              </button>
+            </div>
             <div
               style={{ fontSize: '0.85rem', color: 'var(--cms-color-muted)', marginTop: '0.35rem' }}
             >
@@ -98,7 +154,7 @@ export function ContentTypesPanel(): ReactElement {
         }}
       >
         <h3 style={{ margin: 0 }}>Nouveau ContentType</h3>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <input
             type="text"
             required
@@ -119,8 +175,17 @@ export function ContentTypesPanel(): ReactElement {
               checked={isContainer}
               onChange={(e) => setIsContainer(e.target.checked)}
             />
-            Peut contenir des enfants
+            Conteneur (peut contenir d&apos;autres contenus dans l&apos;arbre)
           </label>
+          {isContainer ? (
+            <input
+              type="text"
+              placeholder="Types enfants autorisés (optionnel, ex: folder, article)"
+              value={allowedChildTypesRaw}
+              onChange={(e) => setAllowedChildTypesRaw(e.target.value)}
+              style={{ minWidth: '20rem' }}
+            />
+          ) : null}
         </div>
 
         {fields.map((row, idx) => (

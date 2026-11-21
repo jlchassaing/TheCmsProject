@@ -200,17 +200,31 @@ export class MediaService {
     meta: { readonly ip?: string | null; readonly requestId?: string | null } = {},
   ) {
     // Résoudre le dossier cible (par défaut nœud 3 `/1/3/` Médias)
-    const [targetParent] = input.parentLocationPublicId
+    const [targetParentRow] = input.parentLocationPublicId
       ? await this.db
-          .select()
+          .select({ location: locations, parentType: contentTypes })
           .from(locations)
+          .innerJoin(contents, eq(locations.contentId, contents.id))
+          .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
           .where(eq(locations.publicId, input.parentLocationPublicId))
           .limit(1)
-      : await this.db.select().from(locations).where(eq(locations.pathString, '/1/3/')).limit(1);
+      : await this.db
+          .select({ location: locations, parentType: contentTypes })
+          .from(locations)
+          .innerJoin(contents, eq(locations.contentId, contents.id))
+          .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
+          .where(eq(locations.pathString, '/1/3/'))
+          .limit(1);
 
-    if (!targetParent) {
+    if (!targetParentRow) {
       throw new NotFoundError('Location parente média introuvable.');
     }
+    if (!targetParentRow.parentType.isContainer) {
+      throw new ValidationError(
+        `Le type de contenu "${targetParentRow.parentType.identifier}" n'est pas un conteneur et ne peut pas recevoir de médias enfants.`,
+      );
+    }
+    const targetParent = targetParentRow.location;
 
     this.pdp.assertCan(actor, {
       module: 'media',

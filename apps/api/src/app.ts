@@ -18,6 +18,7 @@ import type { CmsDatabase } from './db/client';
 import { DomainError } from './errors/domain-errors';
 import { createLoggerOptions } from './logger';
 import { registerAdminRoutes } from './routes/admin.routes';
+import { registerDeliveryRoutes } from './routes/delivery.routes';
 
 /**
  * Sondes de disponibilité injectables pour l'endpoint `/ready` (facilite les tests unitaires).
@@ -350,6 +351,10 @@ export async function buildApp(
         },
         async () => ({ surface: 'delivery' as const, version: 'v1' as const }),
       );
+
+      if (options.db) {
+        await registerDeliveryRoutes(deliveryApp, { db: options.db, env });
+      }
     },
     { prefix: '/api/v1/delivery' },
   );

@@ -51,12 +51,13 @@ function LocationTreeNode({
   readonly selectedId: string | null;
   readonly onSelect: (loc: LocationDto) => void;
 }): ReactElement {
-  const [expanded, setExpanded] = useState(location.depth === rootDepth);
+  const isContainer = location.isContainer !== false;
+  const [expanded, setExpanded] = useState(isContainer && location.depth === rootDepth);
 
   const childrenQuery = useQuery({
     queryKey: ['location-children', location.publicId],
     queryFn: () => adminApi.listChildren(location.publicId),
-    enabled: expanded,
+    enabled: isContainer && expanded,
   });
 
   const isSelected = selectedId === location.publicId;
@@ -74,14 +75,33 @@ function LocationTreeNode({
           background: isSelected ? '#e0e7ff' : 'transparent',
         }}
       >
-        <button
-          type="button"
-          aria-label={expanded ? 'Replier' : 'Déplier'}
-          onClick={() => setExpanded((prev) => !prev)}
-          style={{ border: 'none', background: 'transparent', cursor: 'pointer', width: '1.25rem' }}
-        >
-          {expanded ? '▾' : '▸'}
-        </button>
+        {isContainer ? (
+          <button
+            type="button"
+            aria-label={expanded ? 'Replier' : 'Déplier'}
+            onClick={() => setExpanded((prev) => !prev)}
+            style={{
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              width: '1.25rem',
+            }}
+          >
+            {expanded ? '▾' : '▸'}
+          </button>
+        ) : (
+          <span
+            aria-hidden="true"
+            style={{
+              width: '1.25rem',
+              textAlign: 'center',
+              color: 'var(--cms-color-muted)',
+              fontSize: '0.75rem',
+            }}
+          >
+            •
+          </span>
+        )}
         <button
           type="button"
           onClick={() => onSelect(location)}
@@ -220,7 +240,25 @@ export function LocationWorkspacePanel({
     return <p>Aucune Location accessible dans la zone {meta.title}.</p>;
   }
 
-  const selectedTypeDef = contentTypesQuery.data?.find((ct) => ct.identifier === newContentType);
+  const activeContentTypeDef = contentTypesQuery.data?.find(
+    (ct) =>
+      ct.identifier ===
+      (contentQuery.data?.content.contentTypeIdentifier ?? activeLocation.contentTypeIdentifier),
+  );
+  const activeIsContainer = activeContentTypeDef?.isContainer ?? activeLocation.isContainer ?? true;
+  const allowedChildContentTypes = (contentTypesQuery.data ?? []).filter((ct) =>
+    activeContentTypeDef?.allowedChildTypes?.length
+      ? activeContentTypeDef.allowedChildTypes.includes(ct.identifier)
+      : true,
+  );
+  const effectiveNewContentType = allowedChildContentTypes.some(
+    (ct) => ct.identifier === newContentType,
+  )
+    ? newContentType
+    : (allowedChildContentTypes[0]?.identifier ?? newContentType);
+  const selectedTypeDef = contentTypesQuery.data?.find(
+    (ct) => ct.identifier === effectiveNewContentType,
+  );
 
   const refreshTree = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: ['location-children'] });
@@ -242,7 +280,7 @@ export function LocationWorkspacePanel({
     try {
       await adminApi.createContent({
         parentPublicId: activeLocation.publicId,
-        contentTypeIdentifier: newContentType,
+        contentTypeIdentifier: effectiveNewContentType,
         sectionId: matchingSection.id,
         languageCode: 'fr-FR',
         name: newName,
@@ -385,79 +423,100 @@ export function LocationWorkspacePanel({
         </section>
       ) : null}
 
-      <form
-        onSubmit={(e) => void handleCreateChild(e)}
-        style={{
-          padding: '1.25rem',
-          background: 'var(--cms-color-surface)',
-          border: '1px solid var(--cms-color-border)',
-          borderRadius: 'var(--cms-radius-md)',
-          display: 'grid',
-          gap: '1rem',
-        }}
-      >
-        <h3 style={{ margin: 0 }}>
-          Créer un élément sous {activeLocation.contentName ?? activeLocation.pathString} (section{' '}
-          <code>{meta.sectionIdentifier}</code>)
-        </h3>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-            Type de contenu
-            <select
-              value={newContentType}
-              onChange={(e) => {
-                setNewContentType(e.target.value);
-                setNewFields({});
-              }}
-              style={{ padding: '0.45rem' }}
-            >
-              {(contentTypesQuery.data ?? []).map((ct) => (
-                <option key={ct.id} value={ct.identifier}>
-                  {ct.name['fr-FR'] ?? ct.identifier} ({ct.identifier})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-            Nom du contenu
-            <input
-              type="text"
-              required
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              style={{ padding: '0.45rem' }}
-            />
-          </label>
-        </div>
-
-        {(selectedTypeDef?.fields ?? []).map((def) => (
-          <DynamicFieldInput
-            key={def.identifier}
-            registry={fieldUiRegistry}
-            definition={def}
-            value={newFields[def.identifier]}
-            onChange={(val) => setNewFields((prev) => ({ ...prev, [def.identifier]: val }))}
-          />
-        ))}
-
-        <button
-          type="submit"
+      {activeIsContainer ? (
+        <form
+          onSubmit={(e) => void handleCreateChild(e)}
           style={{
-            width: 'fit-content',
-            padding: '0.55rem 1.1rem',
-            background: 'var(--cms-color-primary)',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: 'var(--cms-radius-sm)',
-            cursor: 'pointer',
-            fontWeight: 600,
+            padding: '1.25rem',
+            background: 'var(--cms-color-surface)',
+            border: '1px solid var(--cms-color-border)',
+            borderRadius: 'var(--cms-radius-md)',
+            display: 'grid',
+            gap: '1rem',
           }}
         >
-          Enregistrer le brouillon
-        </button>
-      </form>
+          <h3 style={{ margin: 0 }}>
+            Créer un élément sous {activeLocation.contentName ?? activeLocation.pathString} (section{' '}
+            <code>{meta.sectionIdentifier}</code>)
+          </h3>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
+              Type de contenu
+              <select
+                value={effectiveNewContentType}
+                onChange={(e) => {
+                  setNewContentType(e.target.value);
+                  setNewFields({});
+                }}
+                style={{ padding: '0.45rem' }}
+              >
+                {allowedChildContentTypes.map((ct) => (
+                  <option key={ct.id} value={ct.identifier}>
+                    {ct.name['fr-FR'] ?? ct.identifier} ({ct.identifier})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
+              Nom du contenu
+              <input
+                type="text"
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                style={{ padding: '0.45rem' }}
+              />
+            </label>
+          </div>
+
+          {(selectedTypeDef?.fields ?? []).map((def) => (
+            <DynamicFieldInput
+              key={def.identifier}
+              registry={fieldUiRegistry}
+              definition={def}
+              value={newFields[def.identifier]}
+              onChange={(val) => setNewFields((prev) => ({ ...prev, [def.identifier]: val }))}
+            />
+          ))}
+
+          <button
+            type="submit"
+            style={{
+              width: 'fit-content',
+              padding: '0.55rem 1.1rem',
+              background: 'var(--cms-color-primary)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: 'var(--cms-radius-sm)',
+              cursor: 'pointer',
+              fontWeight: 600,
+            }}
+          >
+            Enregistrer le brouillon
+          </button>
+        </form>
+      ) : (
+        <div
+          style={{
+            padding: '1rem',
+            background: 'var(--cms-color-surface)',
+            border: '1px solid var(--cms-color-border)',
+            borderRadius: 'var(--cms-radius-md)',
+            fontSize: '0.875rem',
+            color: 'var(--cms-color-muted)',
+          }}
+        >
+          Le type de contenu{' '}
+          <code>
+            {contentQuery.data?.content.contentTypeIdentifier ??
+              activeLocation.contentTypeIdentifier}
+          </code>{' '}
+          n&apos;est pas un conteneur : il ne peut pas contenir d&apos;autres contenus sous lui dans
+          l&apos;arbre.
+        </div>
+      )}
     </div>
   );
 }

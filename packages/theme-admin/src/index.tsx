@@ -31,6 +31,7 @@ function AdminShellLayout({
     { id: 'content', label: 'Contenus' },
     { id: 'media', label: 'Médias' },
     { id: 'users', label: 'Utilisateurs' },
+    { id: 'sites', label: 'Sites & Designs' },
     { id: 'content-types', label: 'Types de contenus' },
     { id: 'rbac', label: 'Rôles & Droits' },
     { id: 'audit', label: 'Journal d’audit' },

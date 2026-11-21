@@ -1,0 +1,17 @@
+{
+  "name": "@cms/plugin-seo-meta",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cms/plugin-sdk": "workspace:*",
+    "@cms/validation": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
