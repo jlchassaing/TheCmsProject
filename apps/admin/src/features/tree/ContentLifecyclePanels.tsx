@@ -2,49 +2,134 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import type { LocationDto } from '@cms/shared-types';
 import { adminApi, ApiProblemError, type ContentDetailsResponse } from '../../api/client';
+import { DedicatedFormView } from '../../components/AdminPrimitives';
 import {
   DynamicFieldInput,
   type FieldTypeUiRegistry,
 } from '../../plugin-registry/field-ui-registry';
-import type { TreeSectionKey } from './LocationTreePanel';
-
-/** Propriétés du panneau de cycle de vie éditorial (M3). */
-export interface ContentLifecyclePanelsProps {
-  readonly sectionKey: TreeSectionKey;
-  readonly activeLocation: LocationDto;
-  readonly contentDetails: ContentDetailsResponse;
-  readonly fieldUiRegistry: FieldTypeUiRegistry;
-  readonly onChanged: () => Promise<void>;
-}
 
 const DEFAULT_LANGUAGES = ['fr-FR', 'en-US'] as const;
 
-const cardStyle = {
-  padding: '1.1rem',
-  background: 'var(--cms-color-surface)',
-  border: '1px solid var(--cms-color-border)',
-  borderRadius: 'var(--cms-radius-md)',
-  display: 'grid',
-  gap: '0.85rem',
-} as const;
+/**
+ * Vue dédiée au téléversement sécurisé d'un média dans un dossier de la Médiathèque (`/1/3/...`).
+ */
+export function MediaUploadFormView({
+  activeLocation,
+  onCancel,
+  onUploaded,
+}: {
+  readonly activeLocation: LocationDto;
+  readonly onCancel: () => void;
+  readonly onUploaded: (message: string) => Promise<void>;
+}): ReactElement {
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaTitle, setMediaTitle] = useState('');
+  const [mediaAlt, setMediaAlt] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!mediaFile) return;
+    setError(null);
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('parentLocationPublicId', activeLocation.publicId);
+      if (mediaTitle.trim()) formData.append('title', mediaTitle.trim());
+      if (mediaAlt.trim()) formData.append('alt', mediaAlt.trim());
+      formData.append('file', mediaFile);
+
+      const uploaded = await adminApi.uploadMedia(formData);
+      await onUploaded(
+        `Média téléversé (${uploaded.mimeType}) — variantes WebP générées : ${uploaded.variants.join(', ') || 'aucune'}.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiProblemError ? err.problem.detail : 'Échec du téléversement.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <DedicatedFormView
+      title={`Téléverser un média dans « ${activeLocation.contentName ?? activeLocation.pathString} »`}
+      description="Validation par magic bytes, blocage SVG/HTML, ré-encodage sans EXIF via sharp et variantes WebP (thumb_300, large_1200)."
+      backLabel="Retour au dossier média"
+      onCancel={onCancel}
+    >
+      {error ? (
+        <div role="alert" className="cms-status-banner cms-status-error">
+          {error}
+        </div>
+      ) : null}
+
+      <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'grid', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+          <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+            Titre du média
+            <input
+              type="text"
+              value={mediaTitle}
+              onChange={(e) => setMediaTitle(e.target.value)}
+              placeholder="Ex. Bannière d’accueil"
+            />
+          </label>
+          <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+            Texte alternatif (accessibilité RGAA)
+            <input
+              type="text"
+              value={mediaAlt}
+              onChange={(e) => setMediaAlt(e.target.value)}
+              placeholder="Description concise de l’image"
+            />
+          </label>
+        </div>
+
+        <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+          <span>
+            Fichier à téléverser (JPEG, PNG, WebP, GIF, PDF, MP4, WebM){' '}
+            <span aria-hidden="true">*</span>
+          </span>
+          <input
+            type="file"
+            required
+            aria-required="true"
+            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,video/mp4,video/webm"
+            onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)}
+          />
+        </label>
+
+        <div className="cms-form-footer">
+          <button type="button" onClick={onCancel} disabled={uploading}>
+            Annuler
+          </button>
+          <button type="submit" className="cms-btn-primary" disabled={!mediaFile || uploading}>
+            {uploading ? 'Téléversement en cours…' : 'Téléverser le média'}
+          </button>
+        </div>
+      </form>
+    </DedicatedFormView>
+  );
+}
 
 /**
- * Panneaux M3 intégrés à l'espace de travail d'une `Location` :
- * - **Versioning, Multi-langue (i18n) & Diff** (historique, brouillon, restauration, traductions, diff).
- * - **Workflow éditorial & Publication programmée** (`DRAFT -> IN_REVIEW -> APPROVED -> PUBLISHED`).
- * - **URL Aliases & Redirections 301** (chemins canoniques et historique 301 sans boucle).
- * - **Médiathèque sécurisée** (téléversement multipart dans la section `media`).
+ * Onglet **Versions, Multi-langue (i18n) & Workflow éditorial** avec ouverture de l'éditeur
+ * de brouillon dans une vue dédiée (`DedicatedFormView`).
  */
-export function ContentLifecyclePanels({
-  sectionKey,
-  activeLocation,
+export function ContentVersionsAndWorkflowTab({
   contentDetails,
   fieldUiRegistry,
   onChanged,
-}: ContentLifecyclePanelsProps): ReactElement {
+}: {
+  readonly contentDetails: ContentDetailsResponse;
+  readonly fieldUiRegistry: FieldTypeUiRegistry;
+  readonly onChanged: () => Promise<void>;
+}): ReactElement {
   const queryClient = useQueryClient();
   const contentId = contentDetails.content.id;
 
+  const [editingDraft, setEditingDraft] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [selectedLang, setSelectedLang] = useState<string>('fr-FR');
   const [customLangInput, setCustomLangInput] = useState<string>('');
@@ -67,22 +152,9 @@ export function ContentLifecyclePanels({
   const [publishAtLocal, setPublishAtLocal] = useState<string>('');
   const [unpublishAtLocal, setUnpublishAtLocal] = useState<string>('');
 
-  const [aliasLang, setAliasLang] = useState<string>('fr-FR');
-  const [aliasPath, setAliasPath] = useState<string>('');
-
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaTitle, setMediaTitle] = useState<string>('');
-  const [mediaAlt, setMediaAlt] = useState<string>('');
-  const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
-
   const versionsQuery = useQuery({
     queryKey: ['content-versions', contentId],
     queryFn: () => adminApi.listContentVersions(contentId),
-  });
-
-  const aliasesQuery = useQuery({
-    queryKey: ['location-aliases', activeLocation.publicId],
-    queryFn: () => adminApi.listLocationAliases(activeLocation.publicId),
   });
 
   const versions = versionsQuery.data ?? [];
@@ -100,11 +172,10 @@ export function ContentLifecyclePanels({
   }, [versions, selectedLang]);
 
   useEffect(() => {
+    setEditingDraft(false);
     setFeedback(null);
     setDiffResult([]);
-    setWorkflowComment('');
-    setAliasPath('');
-  }, [contentId, activeLocation.publicId]);
+  }, [contentId]);
 
   useEffect(() => {
     if (versions.length >= 2) {
@@ -121,9 +192,7 @@ export function ContentLifecyclePanels({
   }, [versions]);
 
   useEffect(() => {
-    if (!activeDraft) {
-      return;
-    }
+    if (!activeDraft) return;
     const tr = activeDraft.translations.find((t) => t.languageCode === selectedLang);
     if (tr) {
       setDraftName(tr.name);
@@ -136,15 +205,12 @@ export function ContentLifecyclePanels({
     setChangeNote(activeDraft.changeNote);
   }, [activeDraft, selectedLang]);
 
-  const invalidateLifecycle = async (): Promise<void> => {
+  const invalidateVersions = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: ['content-versions', contentId] });
-    await queryClient.invalidateQueries({
-      queryKey: ['location-aliases', activeLocation.publicId],
-    });
     await onChanged();
   };
 
-  const handleCreateDraft = async (fromVersionNo?: number): Promise<void> => {
+  const handleCreateDraft = async (fromVersionNo?: number, openEditor = false): Promise<void> => {
     setFeedback(null);
     try {
       const created = await adminApi.createContentDraft(
@@ -154,7 +220,10 @@ export function ContentLifecyclePanels({
           : {},
       );
       setFeedback(`Brouillon v${created.versionNo} créé.`);
-      await invalidateLifecycle();
+      await invalidateVersions();
+      if (openEditor) {
+        setEditingDraft(true);
+      }
     } catch (err) {
       setFeedback(
         err instanceof ApiProblemError ? err.problem.detail : 'Erreur création brouillon.',
@@ -172,25 +241,15 @@ export function ContentLifecyclePanels({
         fields: draftFields,
         ...(changeNote.trim() ? { changeNote: changeNote.trim() } : {}),
       });
+      setEditingDraft(false);
       setFeedback(
         `Traduction ${selectedLang} enregistrée sur le brouillon v${activeDraft.versionNo}.`,
       );
-      await invalidateLifecycle();
+      await invalidateVersions();
     } catch (err) {
       setFeedback(
         err instanceof ApiProblemError ? err.problem.detail : 'Erreur sauvegarde traduction.',
       );
-    }
-  };
-
-  const handleDiff = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      const res = await adminApi.diffContentVersions(contentId, diffFrom, diffTo, selectedLang);
-      setDiffResult(res.fields);
-    } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur comparaison diff.');
     }
   };
 
@@ -205,8 +264,8 @@ export function ContentLifecyclePanels({
         ...(workflowComment.trim() ? { comment: workflowComment.trim() } : {}),
       });
       setWorkflowComment('');
-      setFeedback(`Action workflow "${action}" appliquée sur v${activeDraft.versionNo}.`);
-      await invalidateLifecycle();
+      setFeedback(`Action workflow « ${action} » appliquée sur v${activeDraft.versionNo}.`);
+      await invalidateVersions();
     } catch (err) {
       setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Transition refusée.');
     }
@@ -222,11 +281,315 @@ export function ContentLifecyclePanels({
         unpublishAt: unpublishAtLocal ? new Date(unpublishAtLocal).toISOString() : null,
       });
       setFeedback(`Programmation enregistrée pour v${activeDraft.versionNo}.`);
-      await invalidateLifecycle();
+      await invalidateVersions();
     } catch (err) {
       setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur programmation.');
     }
   };
+
+  const handleDiff = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    setFeedback(null);
+    try {
+      const res = await adminApi.diffContentVersions(contentId, diffFrom, diffTo, selectedLang);
+      setDiffResult(res.fields);
+    } catch (err) {
+      setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur comparaison diff.');
+    }
+  };
+
+  // --- Vue dédiée d'édition / traduction du brouillon ---
+  if (editingDraft && activeDraft) {
+    return (
+      <DedicatedFormView
+        title={`Éditer le brouillon v${activeDraft.versionNo} (${selectedLang})`}
+        description="Les versions publiées ou archivées restent immuables ; vos modifications n’impactent que ce brouillon."
+        backLabel="Retour aux versions & workflow"
+        onCancel={() => setEditingDraft(false)}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+          <strong>Langue :</strong>
+          {availableLanguages.map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              aria-pressed={selectedLang === lang}
+              className={selectedLang === lang ? 'cms-btn-primary' : undefined}
+              onClick={() => setSelectedLang(lang)}
+            >
+              {lang}
+            </button>
+          ))}
+          <input
+            type="text"
+            aria-label="Code d’une autre langue (ex. de-DE)"
+            placeholder="Autre langue (ex. de-DE)"
+            value={customLangInput}
+            onChange={(e) => setCustomLangInput(e.target.value)}
+            style={{ width: '12rem' }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const trimmed = customLangInput.trim();
+              if (trimmed.length >= 2) {
+                setSelectedLang(trimmed);
+                setCustomLangInput('');
+              }
+            }}
+          >
+            + Langue
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => void handleSaveTranslation(e)}
+          style={{ display: 'grid', gap: '0.85rem' }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              <span>
+                Nom ({selectedLang}) <span aria-hidden="true">*</span>
+              </span>
+              <input
+                type="text"
+                required
+                aria-required="true"
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+              />
+            </label>
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              Note de révision
+              <input
+                type="text"
+                value={changeNote}
+                onChange={(e) => setChangeNote(e.target.value)}
+                placeholder="Résumé des changements…"
+              />
+            </label>
+          </div>
+
+          {contentDetails.fieldDefinitions.map((def) => (
+            <DynamicFieldInput
+              key={`${selectedLang}-${def.identifier}`}
+              registry={fieldUiRegistry}
+              definition={def}
+              value={draftFields[def.identifier]}
+              onChange={(val) => setDraftFields((prev) => ({ ...prev, [def.identifier]: val }))}
+            />
+          ))}
+
+          <div className="cms-form-footer">
+            <button type="button" onClick={() => setEditingDraft(false)}>
+              Annuler
+            </button>
+            <button type="submit" className="cms-btn-primary">
+              Enregistrer la traduction ({selectedLang})
+            </button>
+          </div>
+        </form>
+      </DedicatedFormView>
+    );
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: '1.25rem' }}>
+      {feedback ? (
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-success">
+          {feedback}
+        </div>
+      ) : null}
+
+      <section className="cms-card">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.5rem',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
+            Historique des versions ({versions.length})
+          </h2>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {activeDraft ? (
+              <button
+                type="button"
+                className="cms-btn-primary"
+                onClick={() => setEditingDraft(true)}
+              >
+                <span aria-hidden="true">✎</span>
+                <span>Éditer le brouillon v{activeDraft.versionNo}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="cms-btn-primary"
+                onClick={() => void handleCreateDraft(undefined, true)}
+              >
+                <span aria-hidden="true">+</span>
+                <span>Créer &amp; éditer un nouveau brouillon</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <ul style={{ margin: 0, paddingLeft: '1.25rem', display: 'grid', gap: '0.45rem' }}>
+          {versions.map((v) => (
+            <li key={v.id} style={{ fontSize: '0.9rem' }}>
+              <strong>v{v.versionNo}</strong> — <code>{v.status}</code> /{' '}
+              <code>{v.workflowState}</code> — langues :{' '}
+              {v.translations.map((t) => t.languageCode).join(', ') || 'aucune'}
+              {v.publishAt
+                ? ` — programmée : ${new Date(v.publishAt).toLocaleString('fr-FR')}`
+                : ''}
+              {v.changeNote ? ` — « ${v.changeNote} »` : ''}{' '}
+              {v.status !== 'DRAFT' ? (
+                <button
+                  type="button"
+                  onClick={() => void handleCreateDraft(v.versionNo, true)}
+                  style={{ marginLeft: '0.5rem' }}
+                >
+                  Restaurer en brouillon
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {activeDraft ? (
+        <section className="cms-card">
+          <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
+            Workflow éditorial &amp; Publication programmée (v{activeDraft.versionNo} —{' '}
+            <code>{activeDraft.workflowState}</code>)
+          </h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            <input
+              type="text"
+              aria-label="Commentaire de revue ou de rejet"
+              placeholder="Commentaire de revue / rejet…"
+              value={workflowComment}
+              onChange={(e) => setWorkflowComment(e.target.value)}
+              style={{ minWidth: '18rem' }}
+            />
+            <button type="button" onClick={() => void handleWorkflow('submit')}>
+              Soumettre en revue
+            </button>
+            <button type="button" onClick={() => void handleWorkflow('approve')}>
+              Approuver
+            </button>
+            <button type="button" onClick={() => void handleWorkflow('reject')}>
+              Rejeter
+            </button>
+            <button
+              type="button"
+              className="cms-btn-primary"
+              onClick={() => void handleWorkflow('publish')}
+            >
+              Publier maintenant
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => void handleSchedule(e)}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}
+          >
+            <label style={{ fontSize: '0.85rem' }}>
+              Publier le :{' '}
+              <input
+                type="datetime-local"
+                value={publishAtLocal}
+                onChange={(e) => setPublishAtLocal(e.target.value)}
+              />
+            </label>
+            <label style={{ fontSize: '0.85rem' }}>
+              Dépublier le :{' '}
+              <input
+                type="datetime-local"
+                value={unpublishAtLocal}
+                onChange={(e) => setUnpublishAtLocal(e.target.value)}
+              />
+            </label>
+            <button type="submit">Enregistrer la programmation</button>
+          </form>
+        </section>
+      ) : null}
+
+      {versions.length >= 2 ? (
+        <form onSubmit={(e) => void handleDiff(e)} className="cms-card">
+          <h2 style={{ margin: 0, fontSize: '1.05rem' }}>
+            Comparateur de versions ({selectedLang})
+          </h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            <select
+              aria-label="Version source du diff"
+              value={diffFrom}
+              onChange={(e) => setDiffFrom(Number(e.target.value))}
+            >
+              {versions.map((v) => (
+                <option key={`from-${v.id}`} value={v.versionNo}>
+                  De v{v.versionNo} ({v.status})
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Version cible du diff"
+              value={diffTo}
+              onChange={(e) => setDiffTo(Number(e.target.value))}
+            >
+              {versions.map((v) => (
+                <option key={`to-${v.id}`} value={v.versionNo}>
+                  À v{v.versionNo} ({v.status})
+                </option>
+              ))}
+            </select>
+            <button type="submit">Calculer le Diff</button>
+          </div>
+          {diffResult.length > 0 ? (
+            <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.875rem' }}>
+              {diffResult.map((entry) => (
+                <li key={entry.fieldIdentifier}>
+                  <code>{entry.fieldIdentifier}</code> — <strong>{entry.changeType}</strong>
+                  {entry.changeType !== 'unchanged' ? (
+                    <span>
+                      {' '}
+                      ({JSON.stringify(entry.before)} → {JSON.stringify(entry.after)})
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Onglet **URL Aliases & Redirections 301** d'une `Location`.
+ */
+export function LocationAliasesTab({
+  activeLocation,
+  onChanged,
+}: {
+  readonly activeLocation: LocationDto;
+  readonly onChanged: () => Promise<void>;
+}): ReactElement {
+  const queryClient = useQueryClient();
+  const [addingAlias, setAddingAlias] = useState(false);
+  const [aliasLang, setAliasLang] = useState('fr-FR');
+  const [aliasPath, setAliasPath] = useState('');
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const aliasesQuery = useQuery({
+    queryKey: ['location-aliases', activeLocation.publicId],
+    queryFn: () => adminApi.listLocationAliases(activeLocation.publicId),
+  });
 
   const handleSetAlias = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -238,407 +601,109 @@ export function ContentLifecyclePanels({
         path: aliasPath.trim(),
       });
       setAliasPath('');
+      setAddingAlias(false);
       setFeedback(
         res.createdRedirectFrom
           ? `URL canonique définie sur ${res.path} (redirection 301 créée depuis ${res.createdRedirectFrom}).`
           : `URL canonique définie sur ${res.path}.`,
       );
-      await invalidateLifecycle();
+      await queryClient.invalidateQueries({
+        queryKey: ['location-aliases', activeLocation.publicId],
+      });
+      await onChanged();
     } catch (err) {
       setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur URL alias.');
     }
   };
 
-  const handleUploadMedia = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!mediaFile) return;
-    setFeedback(null);
-    setUploadingMedia(true);
-    try {
-      const formData = new FormData();
-      formData.append('parentLocationPublicId', activeLocation.publicId);
-      if (mediaTitle.trim()) formData.append('title', mediaTitle.trim());
-      if (mediaAlt.trim()) formData.append('alt', mediaAlt.trim());
-      formData.append('file', mediaFile);
+  if (addingAlias) {
+    return (
+      <DedicatedFormView
+        title="Définir une nouvelle URL canonique"
+        description="L’ancien chemin canonique sera automatiquement conservé comme redirection permanente 301 sans boucle."
+        backLabel="Retour aux URL Aliases"
+        onCancel={() => setAddingAlias(false)}
+      >
+        <form onSubmit={(e) => void handleSetAlias(e)} style={{ display: 'grid', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '12rem 1fr', gap: '0.85rem' }}>
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              Langue
+              <select value={aliasLang} onChange={(e) => setAliasLang(e.target.value)}>
+                {DEFAULT_LANGUAGES.map((lang) => (
+                  <option key={lang} value={lang}>
+                    {lang}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              <span>
+                Chemin URL canonique <span aria-hidden="true">*</span>
+              </span>
+              <input
+                type="text"
+                required
+                aria-required="true"
+                placeholder="/mon-url-canonique"
+                value={aliasPath}
+                onChange={(e) => setAliasPath(e.target.value)}
+              />
+            </label>
+          </div>
 
-      const uploaded = await adminApi.uploadMedia(formData);
-      setMediaFile(null);
-      setMediaTitle('');
-      setMediaAlt('');
-      setFeedback(
-        `Média téléversé (${uploaded.mimeType}) — variantes WebP générées : ${uploaded.variants.join(', ') || 'aucune'}.`,
-      );
-      await invalidateLifecycle();
-    } catch (err) {
-      setFeedback(
-        err instanceof ApiProblemError ? err.problem.detail : 'Erreur lors du téléversement.',
-      );
-    } finally {
-      setUploadingMedia(false);
-    }
-  };
+          <div className="cms-form-footer">
+            <button type="button" onClick={() => setAddingAlias(false)}>
+              Annuler
+            </button>
+            <button type="submit" className="cms-btn-primary">
+              Définir l&apos;URL canonique (+301)
+            </button>
+          </div>
+        </form>
+      </DedicatedFormView>
+    );
+  }
 
   return (
-    <div style={{ display: 'grid', gap: '1.25rem' }}>
+    <section className="cms-card">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+        }}
+      >
+        <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
+          URL Aliases &amp; Redirections 301 ({aliasesQuery.data?.length ?? 0})
+        </h2>
+        <button type="button" className="cms-btn-primary" onClick={() => setAddingAlias(true)}>
+          <span aria-hidden="true">+</span>
+          <span>Définir une URL canonique</span>
+        </button>
+      </div>
+
       {feedback ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="cms-status-banner cms-status-success"
-          style={{
-            padding: '0.65rem 1rem',
-            borderRadius: 'var(--cms-radius-sm)',
-            background: '#ecfdf5',
-            color: '#065f46',
-            border: '1px solid #a7f3d0',
-          }}
-        >
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-success">
           {feedback}
         </div>
       ) : null}
 
-      {sectionKey === 'media' && activeLocation.isContainer !== false ? (
-        <form onSubmit={(e) => void handleUploadMedia(e)} style={cardStyle}>
-          <h3 style={{ margin: 0 }}>
-            Téléverser un média sécurisé (Magic bytes + Sharp + S3/Local)
-          </h3>
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
-            SVG et HTML bloqués par défaut ; images ré-encodées sans métadonnées EXIF avec variantes
-            WebP (<code>thumb_300</code>, <code>large_1200</code>).
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-            <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-              Titre du média
-              <input
-                type="text"
-                value={mediaTitle}
-                onChange={(e) => setMediaTitle(e.target.value)}
-                placeholder="Ex. Bannière accueil"
-                style={{ padding: '0.45rem' }}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-              Texte alternatif (accessibilité)
-              <input
-                type="text"
-                value={mediaAlt}
-                onChange={(e) => setMediaAlt(e.target.value)}
-                placeholder="Description de l'image"
-                style={{ padding: '0.45rem' }}
-              />
-            </label>
-          </div>
-          <input
-            type="file"
-            required
-            aria-label="Fichier média à téléverser"
-            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,video/mp4,video/webm"
-            onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)}
-          />
-          <button
-            type="submit"
-            disabled={!mediaFile || uploadingMedia}
-            style={{
-              width: 'fit-content',
-              padding: '0.5rem 1rem',
-              background: 'var(--cms-color-primary)',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: 'var(--cms-radius-sm)',
-              cursor: uploadingMedia ? 'wait' : 'pointer',
-              fontWeight: 600,
-            }}
-          >
-            {uploadingMedia ? 'Téléversement en cours…' : 'Téléverser dans ce dossier'}
-          </button>
-        </form>
-      ) : null}
-
-      <section style={cardStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0 }}>Versions & Multi-langue ({versions.length})</h3>
-          <button type="button" onClick={() => void handleCreateDraft()}>
-            + Nouveau brouillon
-          </button>
-        </div>
-
-        <ul style={{ margin: 0, paddingLeft: '1.25rem', display: 'grid', gap: '0.35rem' }}>
-          {versions.map((v) => (
-            <li key={v.id} style={{ fontSize: '0.875rem' }}>
-              <strong>v{v.versionNo}</strong> — <code>{v.status}</code> /{' '}
-              <code>{v.workflowState}</code> — langues :{' '}
-              {v.translations.map((t) => t.languageCode).join(', ') || 'aucune'}
-              {v.publishAt
-                ? ` — programmée : ${new Date(v.publishAt).toLocaleString('fr-FR')}`
-                : ''}
-              {v.changeNote ? ` — « ${v.changeNote} »` : ''}{' '}
-              {v.status !== 'DRAFT' ? (
-                <button
-                  type="button"
-                  onClick={() => void handleCreateDraft(v.versionNo)}
-                  style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}
-                >
-                  Restaurer en brouillon
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-
-        {activeDraft ? (
-          <div
-            style={{
-              display: 'grid',
-              gap: '0.85rem',
-              borderTop: '1px solid var(--cms-color-border)',
-              paddingTop: '0.85rem',
-            }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-              <strong>Édition du brouillon v{activeDraft.versionNo} :</strong>
-              {availableLanguages.map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  aria-pressed={selectedLang === lang}
-                  className={selectedLang === lang ? 'cms-btn-primary' : undefined}
-                  onClick={() => setSelectedLang(lang)}
-                >
-                  {lang}
-                </button>
-              ))}
-              <input
-                type="text"
-                aria-label="Code d’une autre langue (ex. de-DE)"
-                placeholder="Autre langue (ex. de-DE)"
-                value={customLangInput}
-                onChange={(e) => setCustomLangInput(e.target.value)}
-                style={{ width: '11rem', padding: '0.25rem 0.45rem' }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const trimmed = customLangInput.trim();
-                  if (trimmed.length >= 2) {
-                    setSelectedLang(trimmed);
-                    setCustomLangInput('');
-                  }
-                }}
-              >
-                + Langue
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => void handleSaveTranslation(e)}
-              style={{ display: 'grid', gap: '0.75rem' }}
-            >
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-                  Nom ({selectedLang})
-                  <input
-                    type="text"
-                    required
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    style={{ padding: '0.45rem' }}
-                  />
-                </label>
-                <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-                  Note de révision
-                  <input
-                    type="text"
-                    value={changeNote}
-                    onChange={(e) => setChangeNote(e.target.value)}
-                    placeholder="Résumé des changements…"
-                    style={{ padding: '0.45rem' }}
-                  />
-                </label>
-              </div>
-
-              {contentDetails.fieldDefinitions.map((def) => (
-                <DynamicFieldInput
-                  key={`${selectedLang}-${def.identifier}`}
-                  registry={fieldUiRegistry}
-                  definition={def}
-                  value={draftFields[def.identifier]}
-                  onChange={(val) => setDraftFields((prev) => ({ ...prev, [def.identifier]: val }))}
-                />
-              ))}
-
-              <button
-                type="submit"
-                style={{
-                  width: 'fit-content',
-                  padding: '0.45rem 0.95rem',
-                  background: 'var(--cms-color-primary)',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 'var(--cms-radius-sm)',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                }}
-              >
-                Enregistrer la traduction ({selectedLang})
-              </button>
-            </form>
-
-            <div
-              style={{
-                borderTop: '1px solid var(--cms-color-border)',
-                paddingTop: '0.85rem',
-                display: 'grid',
-                gap: '0.65rem',
-              }}
-            >
-              <h4 style={{ margin: 0 }}>
-                Workflow éditorial (v{activeDraft.versionNo} — état :{' '}
-                <code>{activeDraft.workflowState}</code>)
-              </h4>
-              <div
-                style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}
-              >
-                <input
-                  type="text"
-                  aria-label="Commentaire de revue ou de rejet"
-                  placeholder="Commentaire de revue / rejet…"
-                  value={workflowComment}
-                  onChange={(e) => setWorkflowComment(e.target.value)}
-                  style={{ minWidth: '16rem', padding: '0.35rem' }}
-                />
-                <button type="button" onClick={() => void handleWorkflow('submit')}>
-                  Soumettre en revue
-                </button>
-                <button type="button" onClick={() => void handleWorkflow('approve')}>
-                  Approuver
-                </button>
-                <button type="button" onClick={() => void handleWorkflow('reject')}>
-                  Rejeter
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleWorkflow('publish')}
-                  style={{ fontWeight: 600 }}
-                >
-                  Publier
-                </button>
-              </div>
-
-              <form
-                onSubmit={(e) => void handleSchedule(e)}
-                style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}
-              >
-                <label style={{ fontSize: '0.85rem' }}>
-                  Publier le :{' '}
-                  <input
-                    type="datetime-local"
-                    value={publishAtLocal}
-                    onChange={(e) => setPublishAtLocal(e.target.value)}
-                  />
-                </label>
-                <label style={{ fontSize: '0.85rem' }}>
-                  Dépublier le :{' '}
-                  <input
-                    type="datetime-local"
-                    value={unpublishAtLocal}
-                    onChange={(e) => setUnpublishAtLocal(e.target.value)}
-                  />
-                </label>
-                <button type="submit">Enregistrer la programmation</button>
-              </form>
-            </div>
-          </div>
-        ) : null}
-
-        {versions.length >= 2 ? (
-          <form
-            onSubmit={(e) => void handleDiff(e)}
-            style={{
-              borderTop: '1px solid var(--cms-color-border)',
-              paddingTop: '0.85rem',
-              display: 'grid',
-              gap: '0.65rem',
-            }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-              <strong>Comparer deux versions ({selectedLang}) :</strong>
-              <select value={diffFrom} onChange={(e) => setDiffFrom(Number(e.target.value))}>
-                {versions.map((v) => (
-                  <option key={`from-${v.id}`} value={v.versionNo}>
-                    De v{v.versionNo} ({v.status})
-                  </option>
-                ))}
-              </select>
-              <select value={diffTo} onChange={(e) => setDiffTo(Number(e.target.value))}>
-                {versions.map((v) => (
-                  <option key={`to-${v.id}`} value={v.versionNo}>
-                    À v{v.versionNo} ({v.status})
-                  </option>
-                ))}
-              </select>
-              <button type="submit">Calculer le Diff</button>
-            </div>
-            {diffResult.length > 0 ? (
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.85rem' }}>
-                {diffResult.map((entry) => (
-                  <li key={entry.fieldIdentifier}>
-                    <code>{entry.fieldIdentifier}</code> — <strong>{entry.changeType}</strong>
-                    {entry.changeType !== 'unchanged' ? (
-                      <span>
-                        {' '}
-                        ({JSON.stringify(entry.before)} → {JSON.stringify(entry.after)})
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </form>
-        ) : null}
-      </section>
-
-      <section style={cardStyle}>
-        <h3 style={{ margin: 0 }}>
-          URL Aliases & Redirections 301 ({aliasesQuery.data?.length ?? 0})
-        </h3>
-        <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.875rem' }}>
-          {(aliasesQuery.data ?? []).map((alias) => (
-            <li key={alias.id}>
-              <code>[{alias.languageCode}]</code> <code>{alias.path}</code>{' '}
-              {alias.isCanonical ? (
-                <strong>(Canonique)</strong>
-              ) : (
-                <span>(Redirection {alias.redirectStatus ?? 301})</span>
-              )}
-            </li>
-          ))}
-        </ul>
-        <form
-          onSubmit={(e) => void handleSetAlias(e)}
-          style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}
-        >
-          <select
-            aria-label="Langue de l’URL canonique"
-            value={aliasLang}
-            onChange={(e) => setAliasLang(e.target.value)}
-          >
-            {availableLanguages.map((lang) => (
-              <option key={`alias-${lang}`} value={lang}>
-                {lang}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            aria-label="Chemin URL canonique"
-            placeholder="/mon-url-canonique"
-            value={aliasPath}
-            onChange={(e) => setAliasPath(e.target.value)}
-            style={{ minWidth: '18rem', padding: '0.35rem' }}
-          />
-          <button type="submit">Définir l&apos;URL canonique (+301)</button>
-        </form>
-      </section>
-    </div>
+      <ul style={{ margin: 0, paddingLeft: '1.25rem', display: 'grid', gap: '0.35rem' }}>
+        {(aliasesQuery.data ?? []).map((alias) => (
+          <li key={alias.id}>
+            <code>[{alias.languageCode}]</code> <code>{alias.path}</code>{' '}
+            {alias.isCanonical ? (
+              <span className="cms-badge cms-badge-ok">Canonique</span>
+            ) : (
+              <span className="cms-badge cms-badge-warn">
+                Redirection {alias.redirectStatus ?? 301}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

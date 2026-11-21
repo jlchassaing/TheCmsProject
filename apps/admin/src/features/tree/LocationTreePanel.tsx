@@ -4,10 +4,21 @@ import type { LocationDto } from '@cms/shared-types';
 import { ContentRenderer, SlotRenderer } from '@cms/theme-engine';
 import { adminApi, ApiProblemError } from '../../api/client';
 import {
+  ConfirmDangerDialog,
+  DedicatedFormView,
+  PageActionBar,
+  TabBar,
+  type StatusPill,
+} from '../../components/AdminPrimitives';
+import {
   DynamicFieldInput,
   type FieldTypeUiRegistry,
 } from '../../plugin-registry/field-ui-registry';
-import { ContentLifecyclePanels } from './ContentLifecyclePanels';
+import {
+  ContentVersionsAndWorkflowTab,
+  LocationAliasesTab,
+  MediaUploadFormView,
+} from './ContentLifecyclePanels';
 
 /** Zone arborescente affichée dans le Back-office (`content` par défaut, `media` ou `users`). */
 export type TreeSectionKey = 'content' | 'media' | 'users';
@@ -17,6 +28,7 @@ const SECTION_META: Readonly<
     TreeSectionKey,
     {
       readonly title: string;
+      readonly createLabel: string;
       readonly defaultContentType: string;
       readonly sectionIdentifier: string;
     }
@@ -24,20 +36,25 @@ const SECTION_META: Readonly<
 > = {
   content: {
     title: 'Contenus (Section content)',
+    createLabel: 'Nouveau contenu',
     defaultContentType: 'article',
     sectionIdentifier: 'content',
   },
   media: {
     title: 'Médiathèque (Section media)',
-    defaultContentType: 'image',
+    createLabel: 'Nouveau dossier / média',
+    defaultContentType: 'folder',
     sectionIdentifier: 'media',
   },
   users: {
     title: 'Utilisateurs & Groupes (Section users)',
+    createLabel: 'Nouveau groupe / utilisateur',
     defaultContentType: 'user_group',
     sectionIdentifier: 'users',
   },
 };
+
+const PROTECTED_ROOT_PATHS = new Set(['/1/', '/1/2/', '/1/3/', '/1/4/']);
 
 /** Nœud récursif lazy-loaded dans la barre latérale de la zone active. */
 function LocationTreeNode({
@@ -150,7 +167,7 @@ function LocationTreeNode({
 
 /**
  * Barre latérale affichant l'arbre de contenus de la section active (`content` par défaut,
- * ou `media` / `users` lorsqu'on clique sur l'entrée correspondante du menu).
+ * `media` ou `users`).
  */
 export function LocationTreeSidebar({
   sectionKey,
@@ -168,7 +185,11 @@ export function LocationTreeSidebar({
   const meta = SECTION_META[sectionKey];
 
   if (loading) {
-    return <div>Chargement de l&apos;arborescence…</div>;
+    return (
+      <div role="status" aria-live="polite">
+        Chargement de l&apos;arborescence…
+      </div>
+    );
   }
   if (!rootLocation) {
     return (
@@ -192,10 +213,15 @@ export function LocationTreeSidebar({
   );
 }
 
+type WorkspaceViewMode = 'overview' | 'create-child' | 'upload-media';
+type OverviewTab = 'preview' | 'versions' | 'locations' | 'aliases';
+
 /**
- * Panneau principal d'inspection d'une `Location` de la section active (`content`, `media` ou `users`) :
- * fil d'Ariane, aperçu thématisé `<ContentRenderer />`, gestion multi-locations, déplacement,
- * visibilité et création d'un contenu enfant dans la section correspondante.
+ * Espace de travail principal d'une `Location` :
+ * - **Barre d'actions dédiée** (`PageActionBar`) regroupant Création, Édition, Visibilité et Suppression.
+ * - **Vues de création séparées** (`DedicatedFormView` pour création de contenu et téléversement média).
+ * - **Onglets de consultation** (`Aperçu`, `Versions & Workflow`, `Locations`, `URLs & 301`) réduisant la charge cognitive.
+ * - **Modale de confirmation** avant suppression (prévention des erreurs).
  */
 export function LocationWorkspacePanel({
   sectionKey,
@@ -210,19 +236,28 @@ export function LocationWorkspacePanel({
 }): ReactElement {
   const queryClient = useQueryClient();
   const meta = SECTION_META[sectionKey];
+
+  const [viewMode, setViewMode] = useState<WorkspaceViewMode>('overview');
+  const [activeTab, setActiveTab] = useState<OverviewTab>('preview');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   const [targetParentId, setTargetParentId] = useState('');
   const [newContentType, setNewContentType] = useState(meta.defaultContentType);
   const [newName, setNewName] = useState('');
   const [newFields, setNewFields] = useState<Record<string, unknown>>({});
 
+  const activeLocation = selectedLocation ?? rootLocation;
+
   useEffect(() => {
     setNewContentType(meta.defaultContentType);
     setNewFields({});
+    setNewName('');
+    setViewMode('overview');
+    setActiveTab('preview');
     setFeedback(null);
-  }, [meta.defaultContentType, sectionKey]);
-
-  const activeLocation = selectedLocation ?? rootLocation;
+  }, [meta.defaultContentType, sectionKey, activeLocation?.publicId]);
 
   const breadcrumbsQuery = useQuery({
     queryKey: ['location-breadcrumbs', activeLocation?.publicId],
@@ -269,11 +304,13 @@ export function LocationWorkspacePanel({
   const selectedTypeDef = contentTypesQuery.data?.find(
     (ct) => ct.identifier === effectiveNewContentType,
   );
+  const isProtectedRoot = PROTECTED_ROOT_PATHS.has(activeLocation.pathString);
 
   const refreshTree = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: ['location-children'] });
     await queryClient.invalidateQueries({ queryKey: ['content-details'] });
     await queryClient.invalidateQueries({ queryKey: ['location-breadcrumbs'] });
+    await queryClient.invalidateQueries({ queryKey: ['content-versions'] });
     await queryClient.invalidateQueries({ queryKey: ['user-groups'] });
   };
 
@@ -298,6 +335,7 @@ export function LocationWorkspacePanel({
       });
       setNewName('');
       setNewFields({});
+      setViewMode('overview');
       setFeedback('Contenu créé avec sa Location principale.');
       await refreshTree();
     } catch (err) {
@@ -309,9 +347,29 @@ export function LocationWorkspacePanel({
 
   const handleToggleVisibility = async (): Promise<void> => {
     setFeedback(null);
-    await adminApi.setLocationHidden(activeLocation.publicId, !activeLocation.hidden);
-    setFeedback(activeLocation.hidden ? 'Location réaffichée.' : 'Location masquée.');
-    await refreshTree();
+    try {
+      await adminApi.setLocationHidden(activeLocation.publicId, !activeLocation.hidden);
+      setFeedback(activeLocation.hidden ? 'Location réaffichée.' : 'Location masquée.');
+      await refreshTree();
+    } catch (err) {
+      setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur visibilité.');
+    }
+  };
+
+  const handleConfirmDelete = async (): Promise<void> => {
+    setDeleting(true);
+    setFeedback(null);
+    try {
+      await adminApi.deleteLocation(activeLocation.publicId);
+      setDeleteDialogOpen(false);
+      setFeedback('Location supprimée avec succès.');
+      await refreshTree();
+    } catch (err) {
+      setDeleteDialogOpen(false);
+      setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Suppression refusée.');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleAddSecondary = async (): Promise<void> => {
@@ -341,129 +399,36 @@ export function LocationWorkspacePanel({
   };
 
   const firstTranslation = contentQuery.data?.translations[0];
+  const displayName =
+    firstTranslation?.name ?? activeLocation.contentName ?? activeLocation.pathString;
 
-  return (
-    <div style={{ display: 'grid', gap: '1.5rem' }}>
-      {breadcrumbsQuery.data ? (
-        <SlotRenderer
-          slotKey="ui.breadcrumb"
-          slotProps={{
-            items: breadcrumbsQuery.data.map((b) => ({
-              id: b.publicId,
-              label: b.contentName ?? b.pathString,
-            })),
-          }}
-        />
-      ) : null}
-
-      {feedback ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="cms-status-banner cms-status-info"
-          style={{
-            padding: '0.65rem 1rem',
-            borderRadius: 'var(--cms-radius-sm)',
-            background: '#e0f2fe',
-            color: '#075985',
-          }}
-        >
-          {feedback}
-        </div>
-      ) : null}
-
-      {contentQuery.data ? (
-        <section style={{ display: 'grid', gap: '1rem' }}>
-          <ContentRenderer
-            viewType="full"
-            contentType={contentQuery.data.content.contentTypeIdentifier}
-            name={firstTranslation?.name ?? contentQuery.data.content.id}
-            fieldDefinitions={contentQuery.data.fieldDefinitions}
-            fields={firstTranslation?.fields ?? {}}
-          />
-
-          <div
-            style={{
-              padding: '1rem',
-              background: 'var(--cms-color-surface)',
-              border: '1px solid var(--cms-color-border)',
-              borderRadius: 'var(--cms-radius-md)',
-              display: 'grid',
-              gap: '0.75rem',
-            }}
-          >
-            <h3 style={{ margin: 0 }}>
-              Locations associées à ce Content ({contentQuery.data.locations.length})
-            </h3>
-            <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
-              {contentQuery.data.locations.map((loc) => (
-                <li key={loc.publicId}>
-                  <code>{loc.pathString}</code> — UUID: <code>{loc.publicId}</code>{' '}
-                  {loc.isMain ? <strong>(Principale)</strong> : '(Secondaire)'}
-                  {loc.hidden ? ' [hidden]' : ''}
-                  {loc.invisible ? ' [invisible]' : ''}
-                </li>
-              ))}
-            </ul>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-              <button type="button" onClick={() => void handleToggleVisibility()}>
-                {activeLocation.hidden ? 'Réafficher ce nœud' : 'Masquer ce nœud'}
-              </button>
-              <input
-                type="text"
-                aria-label="UUID publicId de la Location parente cible"
-                placeholder="UUID publicId parent cible…"
-                value={targetParentId}
-                onChange={(e) => setTargetParentId(e.target.value)}
-                style={{ minWidth: '18rem', padding: '0.35rem' }}
-              />
-              <button type="button" onClick={() => void handleAddSecondary()}>
-                + Location secondaire
-              </button>
-              <button type="button" onClick={() => void handleMove()}>
-                Déplacer sous-arbre
-              </button>
-            </div>
+  // --- Vue dédiée 1 : Création d'un contenu enfant ---
+  if (viewMode === 'create-child') {
+    return (
+      <DedicatedFormView
+        title={`${meta.createLabel} sous « ${displayName} »`}
+        description={`Section cible : ${meta.sectionIdentifier} · Emplacement parent : ${activeLocation.pathString}`}
+        backLabel={`Retour à « ${displayName} »`}
+        onCancel={() => setViewMode('overview')}
+      >
+        {feedback ? (
+          <div role="alert" className="cms-status-banner cms-status-error">
+            {feedback}
           </div>
+        ) : null}
 
-          <ContentLifecyclePanels
-            sectionKey={sectionKey}
-            activeLocation={activeLocation}
-            contentDetails={contentQuery.data}
-            fieldUiRegistry={fieldUiRegistry}
-            onChanged={refreshTree}
-          />
-        </section>
-      ) : null}
-
-      {activeIsContainer ? (
-        <form
-          onSubmit={(e) => void handleCreateChild(e)}
-          style={{
-            padding: '1.25rem',
-            background: 'var(--cms-color-surface)',
-            border: '1px solid var(--cms-color-border)',
-            borderRadius: 'var(--cms-radius-md)',
-            display: 'grid',
-            gap: '1rem',
-          }}
-        >
-          <h3 style={{ margin: 0 }}>
-            Créer un élément sous {activeLocation.contentName ?? activeLocation.pathString} (section{' '}
-            <code>{meta.sectionIdentifier}</code>)
-          </h3>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-            <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-              Type de contenu
+        <form onSubmit={(e) => void handleCreateChild(e)} style={{ display: 'grid', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              <span>
+                Type de contenu <span aria-hidden="true">*</span>
+              </span>
               <select
                 value={effectiveNewContentType}
                 onChange={(e) => {
                   setNewContentType(e.target.value);
                   setNewFields({});
                 }}
-                style={{ padding: '0.45rem' }}
               >
                 {allowedChildContentTypes.map((ct) => (
                   <option key={ct.id} value={ct.identifier}>
@@ -473,14 +438,17 @@ export function LocationWorkspacePanel({
               </select>
             </label>
 
-            <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>
-              Nom du contenu
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              <span>
+                Nom du contenu <span aria-hidden="true">*</span>
+              </span>
               <input
                 type="text"
                 required
+                aria-required="true"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                style={{ padding: '0.45rem' }}
+                placeholder="Ex. Mon nouvel article"
               />
             </label>
           </div>
@@ -495,42 +463,230 @@ export function LocationWorkspacePanel({
             />
           ))}
 
-          <button
-            type="submit"
-            style={{
-              width: 'fit-content',
-              padding: '0.55rem 1.1rem',
-              background: 'var(--cms-color-primary)',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: 'var(--cms-radius-sm)',
-              cursor: 'pointer',
-              fontWeight: 600,
-            }}
-          >
-            Enregistrer le brouillon
-          </button>
+          <div className="cms-form-footer">
+            <button type="button" onClick={() => setViewMode('overview')}>
+              Annuler
+            </button>
+            <button type="submit" className="cms-btn-primary">
+              Enregistrer le brouillon
+            </button>
+          </div>
         </form>
-      ) : (
-        <div
-          style={{
-            padding: '1rem',
-            background: 'var(--cms-color-surface)',
-            border: '1px solid var(--cms-color-border)',
-            borderRadius: 'var(--cms-radius-md)',
-            fontSize: '0.875rem',
-            color: 'var(--cms-color-muted)',
+      </DedicatedFormView>
+    );
+  }
+
+  // --- Vue dédiée 2 : Upload média sécurisé ---
+  if (viewMode === 'upload-media') {
+    return (
+      <MediaUploadFormView
+        activeLocation={activeLocation}
+        onCancel={() => setViewMode('overview')}
+        onUploaded={async (msg) => {
+          setViewMode('overview');
+          setFeedback(msg);
+          await refreshTree();
+        }}
+      />
+    );
+  }
+
+  // --- Vue principale de consultation avec barre d'actions & onglets ---
+  const statusBadges: StatusPill[] = [
+    {
+      label:
+        contentQuery.data?.content.contentTypeIdentifier ??
+        activeLocation.contentTypeIdentifier ??
+        'node',
+      tone: 'info',
+    },
+    ...(contentQuery.data
+      ? [
+          {
+            label: contentQuery.data.content.status,
+            tone: (contentQuery.data.content.status === 'PUBLISHED' ? 'ok' : 'warn') as
+              'ok' | 'warn',
+          },
+        ]
+      : []),
+    {
+      label: activeIsContainer ? 'Conteneur' : 'Feuille',
+      tone: 'neutral',
+    },
+    ...(activeLocation.hidden ? [{ label: 'Masqué', tone: 'warn' as const }] : []),
+  ];
+
+  return (
+    <div style={{ display: 'grid', gap: '1.25rem' }}>
+      {breadcrumbsQuery.data ? (
+        <SlotRenderer
+          slotKey="ui.breadcrumb"
+          slotProps={{
+            items: breadcrumbsQuery.data.map((b) => ({
+              id: b.publicId,
+              label: b.contentName ?? b.pathString,
+            })),
           }}
-        >
-          Le type de contenu{' '}
+        />
+      ) : null}
+
+      <PageActionBar
+        title={displayName}
+        subtitle={`Emplacement : ${activeLocation.pathString} · UUID : ${activeLocation.publicId}`}
+        badges={statusBadges}
+        primaryAction={
+          activeIsContainer ? (
+            <button
+              type="button"
+              className="cms-btn-primary"
+              onClick={() => setViewMode('create-child')}
+            >
+              <span aria-hidden="true">+</span>
+              <span>{meta.createLabel}</span>
+            </button>
+          ) : undefined
+        }
+        secondaryActions={
+          <>
+            {sectionKey === 'media' && activeIsContainer ? (
+              <button type="button" onClick={() => setViewMode('upload-media')}>
+                <span aria-hidden="true">⬆</span>
+                <span>Téléverser un média</span>
+              </button>
+            ) : null}
+            <button type="button" onClick={() => setActiveTab('versions')}>
+              <span aria-hidden="true">✎</span>
+              <span>Modifier / Versions</span>
+            </button>
+            <button type="button" onClick={() => void handleToggleVisibility()}>
+              <span aria-hidden="true">{activeLocation.hidden ? '👁' : '🚫'}</span>
+              <span>{activeLocation.hidden ? 'Réafficher' : 'Masquer'}</span>
+            </button>
+          </>
+        }
+        dangerAction={
+          !isProtectedRoot ? (
+            <button
+              type="button"
+              className="cms-btn-danger"
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <span aria-hidden="true">🗑</span>
+              <span>Supprimer</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      {feedback ? (
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-info">
+          {feedback}
+        </div>
+      ) : null}
+
+      {!activeIsContainer ? (
+        <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
+          Ce type de contenu (
           <code>
             {contentQuery.data?.content.contentTypeIdentifier ??
               activeLocation.contentTypeIdentifier}
-          </code>{' '}
-          n&apos;est pas un conteneur : il ne peut pas contenir d&apos;autres contenus sous lui dans
-          l&apos;arbre.
-        </div>
-      )}
+          </code>
+          ) est une feuille : il ne peut pas contenir d&apos;éléments enfants dans l&apos;arbre.
+        </p>
+      ) : null}
+
+      <TabBar<OverviewTab>
+        label="Vues du contenu sélectionné"
+        activeTab={activeTab}
+        onSelect={setActiveTab}
+        tabs={[
+          { id: 'preview', label: 'Aperçu' },
+          { id: 'versions', label: 'Versions, i18n & Workflow' },
+          {
+            id: 'locations',
+            label: 'Emplacements (Locations)',
+            ...(contentQuery.data ? { count: contentQuery.data.locations.length } : {}),
+          },
+          { id: 'aliases', label: 'URLs & Redirections 301' },
+        ]}
+      />
+
+      {activeTab === 'preview' && contentQuery.data ? (
+        <section role="tabpanel" aria-label="Aperçu du contenu">
+          <ContentRenderer
+            viewType="full"
+            contentType={contentQuery.data.content.contentTypeIdentifier}
+            name={firstTranslation?.name ?? contentQuery.data.content.id}
+            fieldDefinitions={contentQuery.data.fieldDefinitions}
+            fields={firstTranslation?.fields ?? {}}
+          />
+        </section>
+      ) : null}
+
+      {activeTab === 'versions' && contentQuery.data ? (
+        <section role="tabpanel" aria-label="Versions, traductions et workflow">
+          <ContentVersionsAndWorkflowTab
+            contentDetails={contentQuery.data}
+            fieldUiRegistry={fieldUiRegistry}
+            onChanged={refreshTree}
+          />
+        </section>
+      ) : null}
+
+      {activeTab === 'locations' && contentQuery.data ? (
+        <section role="tabpanel" aria-label="Emplacements associés" className="cms-card">
+          <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
+            Emplacements (Locations) de ce contenu ({contentQuery.data.locations.length})
+          </h2>
+          <ul style={{ margin: 0, paddingLeft: '1.25rem', display: 'grid', gap: '0.35rem' }}>
+            {contentQuery.data.locations.map((loc) => (
+              <li key={loc.publicId}>
+                <code>{loc.pathString}</code> — UUID : <code>{loc.publicId}</code>{' '}
+                {loc.isMain ? <strong>(Principale)</strong> : '(Secondaire)'}
+                {loc.hidden ? ' [masqué]' : ''}
+                {loc.invisible ? ' [invisible]' : ''}
+              </li>
+            ))}
+          </ul>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
+            <input
+              type="text"
+              aria-label="UUID publicId de la Location parente cible"
+              placeholder="UUID publicId parent cible…"
+              value={targetParentId}
+              onChange={(e) => setTargetParentId(e.target.value)}
+              style={{ minWidth: '20rem' }}
+            />
+            <button type="button" onClick={() => void handleAddSecondary()}>
+              + Ajouter un emplacement secondaire
+            </button>
+            <button type="button" onClick={() => void handleMove()}>
+              Déplacer ce sous-arbre
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {activeTab === 'aliases' ? (
+        <section role="tabpanel" aria-label="URLs et redirections 301">
+          <LocationAliasesTab activeLocation={activeLocation} onChanged={refreshTree} />
+        </section>
+      ) : null}
+
+      <ConfirmDangerDialog
+        open={deleteDialogOpen}
+        title={`Supprimer « ${displayName} » ?`}
+        message={
+          (contentQuery.data?.locations.length ?? 1) > 1
+            ? 'Ce contenu possède plusieurs emplacements : seule cette Location sera retirée de l’arbre, le contenu restera accessible sur ses autres emplacements.'
+            : 'Cette Location est l’unique emplacement de ce contenu : le contenu sera retiré de l’arbre et déplacé en corbeille.'
+        }
+        confirmLabel="Supprimer définitivement ce nœud"
+        busy={deleting}
+        onCancel={() => setDeleteDialogOpen(false)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

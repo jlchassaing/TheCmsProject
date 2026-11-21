@@ -474,6 +474,174 @@ body {
 }
 
 /* --- RGAA 13.8 : Respect strict de la préférence réduction d'animations --- */
+/* --- Primitives ergonomiques (Zone d'actions, Vues formulaires, Onglets, Modale) --- */
+.cms-action-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  background: var(--cms-color-surface);
+  border: 1px solid var(--cms-color-border);
+  border-radius: var(--cms-radius-md);
+  box-shadow: var(--cms-shadow-sm);
+}
+
+.cms-action-bar-heading {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 14rem;
+  flex: 1;
+}
+
+.cms-action-bar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cms-action-bar-divider {
+  width: 1px;
+  height: 1.75rem;
+  background: var(--cms-color-border);
+  margin: 0 0.15rem;
+}
+
+.cms-card {
+  padding: 1.25rem;
+  background: var(--cms-color-surface);
+  border: 1px solid var(--cms-color-border);
+  border-radius: var(--cms-radius-md);
+  box-shadow: var(--cms-shadow-sm);
+  display: grid;
+  gap: 1rem;
+}
+
+.cms-form-view {
+  max-width: 58rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.cms-form-view-header {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.85rem 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--cms-color-surface);
+  border: 1px solid var(--cms-color-border);
+  border-radius: var(--cms-radius-md);
+  box-shadow: var(--cms-shadow-sm);
+}
+
+.cms-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--cms-color-border);
+  margin-top: 0.25rem;
+}
+
+.cms-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-bottom: 2px solid var(--cms-color-border);
+  padding-bottom: 0.35rem;
+}
+
+[data-cms-design='admin_modern_design'] .cms-tab {
+  border-color: transparent;
+  background: transparent;
+  border-radius: var(--cms-radius-sm);
+  color: var(--cms-color-muted);
+}
+
+[data-cms-design='admin_modern_design'] .cms-tab[aria-selected='true'] {
+  background: var(--cms-selected-bg) !important;
+  color: var(--cms-selected-text) !important;
+  border-color: var(--cms-color-primary) !important;
+  font-weight: 700;
+}
+
+.cms-tab-count {
+  font-size: 0.75rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: var(--cms-color-surface-subtle);
+  border: 1px solid var(--cms-color-border);
+}
+
+/* Boutons d'action destructive (contraste AA clair & sombre) */
+[data-cms-design='admin_modern_design'] .cms-btn-danger,
+.cms-btn-danger {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+  border: 1.5px solid #991b1b !important;
+}
+
+[data-cms-design='admin_modern_design'] .cms-btn-danger:hover:not(:disabled),
+.cms-btn-danger:hover:not(:disabled) {
+  background: #991b1b !important;
+}
+
+[data-cms-color-scheme='dark'] [data-cms-design='admin_modern_design'] .cms-btn-danger {
+  background: #f87171 !important;
+  color: #0b1120 !important;
+  border-color: #ef4444 !important;
+}
+
+[data-cms-color-scheme='dark']
+  [data-cms-design='admin_modern_design']
+  .cms-btn-danger:hover:not(:disabled) {
+  background: #fca5a5 !important;
+}
+
+.cms-badge-neutral {
+  background: var(--cms-color-surface-subtle);
+  color: var(--cms-color-text);
+  border: 1px solid var(--cms-color-border);
+}
+
+.cms-badge-info {
+  background: var(--cms-badge-info-bg);
+  color: var(--cms-badge-info-text);
+}
+
+.cms-badge-err {
+  background: var(--cms-badge-err-bg);
+  color: var(--cms-badge-err-text);
+}
+
+/* Modale de confirmation accessible */
+.cms-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(15, 23, 42, 0.62);
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.cms-modal {
+  width: 100%;
+  max-width: 30rem;
+  padding: 1.5rem;
+  background: var(--cms-color-surface);
+  color: var(--cms-color-text);
+  border: 1.5px solid var(--cms-color-border);
+  border-radius: var(--cms-radius-lg);
+  box-shadow: var(--cms-shadow-md);
+  display: grid;
+  gap: 1rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-cms-design='admin_modern_design'] *,
   [data-cms-design='admin_modern_design'] *::before,

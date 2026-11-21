@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type ReactElement } from 'react';
 import { adminApi, ApiProblemError, type AdminSessionUser } from '../../api/client';
+import { PageActionBar } from '../../components/AdminPrimitives';
 import type { AdminColorScheme } from '../../themes/modern-admin-theme';
 
 /**
@@ -197,40 +198,31 @@ export function MfaSecurityPanel({
   };
 
   return (
-    <section style={{ display: 'grid', gap: '1rem', maxWidth: '40rem' }}>
-      <h2>Sécurité du compte &amp; 2FA (TOTP)</h2>
-      <p>
-        Statut actuel : <strong>{mfaEnabled ? 'Activée' : 'Non activée'}</strong>
-      </p>
-      {statusMsg ? <p style={{ fontWeight: 600 }}>{statusMsg}</p> : null}
+    <section style={{ display: 'grid', gap: '1.25rem', maxWidth: '52rem' }}>
+      <PageActionBar
+        title="Sécurité du compte & 2FA (TOTP)"
+        subtitle="Protégez votre compte Back-office avec un second facteur compatible RFC 6238 et 10 codes de secours chiffrés."
+        badges={[
+          {
+            label: mfaEnabled ? '✓ 2FA active' : '⚠ 2FA inactive',
+            tone: mfaEnabled ? 'ok' : 'warn',
+          },
+        ]}
+        primaryAction={
+          <button type="button" className="cms-btn-primary" onClick={() => void handleInit()}>
+            {mfaEnabled ? 'Régénérer un secret 2FA' : 'Configurer la 2FA TOTP'}
+          </button>
+        }
+      />
 
-      <button
-        type="button"
-        onClick={() => void handleInit()}
-        style={{
-          width: 'fit-content',
-          padding: '0.5rem 1rem',
-          background: 'var(--cms-color-primary)',
-          color: '#ffffff',
-          border: 'none',
-          borderRadius: 'var(--cms-radius-sm)',
-          cursor: 'pointer',
-        }}
-      >
-        {mfaEnabled ? 'Régénérer un secret 2FA' : 'Configurer la 2FA TOTP'}
-      </button>
+      {statusMsg ? (
+        <div role="status" aria-live="polite" className="cms-status-banner cms-status-info">
+          {statusMsg}
+        </div>
+      ) : null}
 
       {setupData ? (
-        <div
-          style={{
-            padding: '1rem',
-            border: '1px solid var(--cms-color-border)',
-            borderRadius: 'var(--cms-radius-md)',
-            background: 'var(--cms-color-surface)',
-            display: 'grid',
-            gap: '0.75rem',
-          }}
-        >
+        <div className="cms-card">
           <div>
             <strong>URI otpauth:// (à scanner ou importer dans votre authenticator) :</strong>
             <pre style={{ overflowX: 'auto', fontSize: '0.8rem' }}>{setupData.otpauthUri}</pre>
@@ -246,13 +238,16 @@ export function MfaSecurityPanel({
           <form onSubmit={(e) => void handleConfirm(e)} style={{ display: 'flex', gap: '0.5rem' }}>
             <input
               type="text"
+              aria-label="Code TOTP à 6 chiffres"
               placeholder="Code 6 chiffres"
               required
               pattern="\d{6}"
               value={confirmCode}
               onChange={(e) => setConfirmCode(e.target.value)}
             />
-            <button type="submit">Confirmer l&apos;activation</button>
+            <button type="submit" className="cms-btn-primary">
+              Confirmer l&apos;activation
+            </button>
           </form>
         </div>
       ) : null}
