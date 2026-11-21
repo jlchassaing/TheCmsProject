@@ -31,12 +31,14 @@ Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stric
 | [06 — Conventions & Qualité](./docs/06-conventions.md) | Politique TSDoc & commentaires, TypeScript strict, Conventional Commits, PR Security Checklist, stratégie de tests. |
 | [07 — Backlog Produit & Technique](./docs/07-backlog.md) | Découpage complet par jalons (M0 à M5) synchronisé avec les Issues GitHub et le Project #3. |
 | [08 — Designs & Thèmes Hiérarchiques](./docs/08-design-and-themes.md) | Moteur `@cms/theme-engine`, thème universel `core.default`, thème Back-office `core.admin`, résolution hiérarchique par `Design` et sécurité anti-CSS-injection/SSTI. |
+| [09 — FieldTypes & Texte Riche (CKEditor 5)](./docs/09-field-types-and-richtext.md) | Catalogue complet des types de champs, CKEditor 5 extensible (boutons, tableaux, profils) et validateur HTML serveur liste blanche. |
 
 ### Architecture Decision Records (ADRs)
 * [ADR-0001 : Stack technique et monorepo](./docs/adr/0001-tech-stack-and-monorepo.md)
 * [ADR-0002 : Modèle découplé Content / Location en arbre](./docs/adr/0002-content-location-tree-model.md)
 * [ADR-0003 : Architecture de sécurité par conception](./docs/adr/0003-security-architecture.md)
 * [ADR-0004 : Moteur hiérarchique de Designs et Thèmes](./docs/adr/0004-hierarchical-design-and-theme-engine.md)
+* [ADR-0005 : CKEditor 5 & validation HTML serveur synchronisée](./docs/adr/0005-ckeditor5-and-richtext-validation.md)
 
 ---
 

@@ -89,11 +89,12 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
   * Accès en lecture protégé par permission `audit:read`.
 
 ### [M1-05] Implémenter le registre des `FieldTypes` de base et le CRUD `ContentTypes`
-* **Labels** : `backend`, `modularity`, `priority:high`
-* **Objectif** : Créer le package `@cms/plugin-sdk` (contrat `FieldTypeDefinition`) et `@cms/field-types` avec les types de base (`text`, `rich_text` AST/sanitizé, `integer`, `boolean`, `datetime`, `slug`, `select`, `content_relation`, `location_relation`, `media_relation`), ainsi que le CRUD Admin des `ContentTypes` et `FieldDefinitions`.
+* **Labels** : `backend`, `modularity`, `security`, `priority:high`
+* **Objectif** : Créer le package `@cms/plugin-sdk` (contrat `FieldTypeDefinition`) et `@cms/field-types` avec le catalogue complet de types de base (`core.text`, `core.textarea`, `core.rich_text`, `core.image`, `core.file`, `core.date`, `core.datetime`, `core.integer`, `core.float`, `core.boolean`, `core.select`, `core.slug`, `core.email`, `core.url`, `core.color`, `core.geo_point`, `core.json`, `core.content_relation`, `core.location_relation`, `core.repeater`), ainsi que le CRUD Admin des `ContentTypes` et `FieldDefinitions`.
 * **Critères d'acceptation** :
-  * Validation dynamique des champs d'un contenu à partir du `ContentType` via Zod.
-  * Sanitization serveur obligatoire sur `rich_text` (anti-XSS testé avec payloads OWASP).
+  * Validation dynamique des `settings` et des valeurs de champs d'un contenu à partir du `ContentType` via Zod.
+  * Validation stricte des protocoles sur `core.url`, anti-ReDoS sur les regex `core.text`, limite de profondeur sur `core.repeater`/`core.json`.
+  * Contrat `RichTextServerValidator` prêt côté serveur (complété et branché avec CKEditor 5 dans `[M2-05]`).
   * Documentation TSDoc complète du contrat `FieldTypeDefinition`.
 
 ### [M1-06] Implémenter le service `Content` et l'arbre de `Locations` (multi-placement & opérations d'arbre)
@@ -135,11 +136,20 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 
 ### [M2-03] Développer l'éditeur de `ContentTypes` et le formulaire dynamique de `Contents`
 * **Labels** : `frontend-admin`, `modularity`, `priority:high`
-* **Objectif** : Créer l'interface de gestion des `ContentTypes`/`FieldDefinitions` et le moteur de rendu dynamique de formulaires s'appuyant sur le `FieldTypeUiRegistry` (incluant éditeur RichText TipTap sécurisé).
+* **Objectif** : Créer l'interface de gestion des `ContentTypes`/`FieldDefinitions` et le moteur de rendu dynamique de formulaires s'appuyant sur le `FieldTypeUiRegistry` (pour tous les `FieldTypes` de base, le champ `core.rich_text` CKEditor 5 étant détaillé dans `[M2-05]`).
 * **Critères d'acceptation** :
   * Chaque `FieldType` de base dispose de ses composants `Input`, `Preview` et `Settings` enregistrés via le registre modulaire.
   * Validation client synchronisée avec `@cms/validation` (Zod) + affichage clair des erreurs serveur.
   * Chaque widget de champ est isolé dans un `ErrorBoundary`.
+
+### [M2-05] Implémenter le champ Texte Riche CKEditor 5 extensible (boutons, tableaux, profils) et le validateur HTML serveur
+* **Labels** : `backend`, `frontend-admin`, `modularity`, `security`, `priority:high`
+* **Objectif** : Développer `@cms/richtext-ckeditor` intégrant **CKEditor 5** en React, le `RichTextExtensionRegistry` (ajout facile de boutons custom et personnalisation d'éléments natifs comme les tableaux), la configuration granulaire des boutons (profils + `FieldDefinition.settings`) et le `RichTextServerValidator` synchronisé côté API.
+* **Critères d'acceptation** :
+  * Activation/désactivation facile des boutons par profil (`minimal`, `standard`, `full`, profils custom) et par champ (`enableToolbarItems` / `disableToolbarItems`).
+  * API développeur (`richtext:extend`) documentée avec un exemple concret d'ajout de bouton personnalisé (ex. Callout) et un exemple de personnalisation des **tableaux** (classes CSS, barre contextuelle, options cellules).
+  * Validateur HTML5 serveur en liste blanche stricte généré dynamiquement depuis les settings du champ et les `serverHtmlSchema` des extensions actives.
+  * Rejet `422` + trace `audit_logs` sur tout payload XSS actif (`<script>`, `on*`, `javascript:`, `<svg>`, `<iframe>` non allowlisté) — couvert par `richtext.security.test.ts` (payloads OWASP).
 
 ### [M2-04] Développer les écrans d'administration Utilisateurs, Rôles/Politiques et Journal d'Audit
 * **Labels** : `frontend-admin`, `security`, `priority:medium`

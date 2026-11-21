@@ -7,7 +7,7 @@ Pour garantir la qualité du SDK, **les briques de base du CMS** (comme les `Fie
 
 Un plugin peut étendre :
 * **Le Back-end** (nouveaux `FieldTypes`, hooks métier, routes API isolées, adaptateurs de stockage/recherche, règles de workflow).
-* **Le Back-office Admin React** (composants d'édition et de prévisualisation de champs, panneaux latéraux, actions contextuelles sur les nœuds de l'arbre, entrées de menu, thèmes d'administration).
+* **Le Back-office Admin React** (composants d'édition et de prévisualisation de champs, panneaux latéraux, actions contextuelles sur les nœuds de l'arbre, entrées de menu, thèmes d'administration, extensions **CKEditor 5** via la capacité `richtext:extend` — ajout de boutons, personnalisation d'éléments existants comme les tableaux, avec schéma de validation serveur synchronisé — voir [`docs/09-field-types-and-richtext.md`](./09-field-types-and-richtext.md)).
 * **Le Front public Next.js & les Thèmes** (enregistrement de nouveaux **`Themes`** via la capacité `theme:register`, composants de rendu de contenus/champs/UI, surcharges de Design Tokens, métadonnées SEO — voir [`docs/08-design-and-themes.md`](./08-design-and-themes.md)).
 
 ---

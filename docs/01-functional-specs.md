@@ -36,7 +36,7 @@ Un **`ContentType`** définit le schéma d'une famille de contenus (ex. `folder`
 
 Il est composé de **`FieldDefinitions`** ordonnées et regroupées par onglets/groupes :
 * Identifiant technique (`identifier`, unique dans le `ContentType`).
-* Type de champ (`fieldTypeIdentifier`, fourni par le cœur ou un plugin : `text`, `rich_text`, `integer`, `boolean`, `datetime`, `slug`, `media_relation`, `content_relation`, `location_relation`, `select`, `json`, etc.).
+* Type de champ (`fieldTypeIdentifier`, fourni par le cœur ou un plugin : `core.text`, `core.textarea`, `core.rich_text` via **CKEditor 5 extensible**, `core.image`, `core.file`, `core.date`, `core.datetime`, `core.integer`, `core.float`, `core.boolean`, `core.select`, `core.slug`, `core.email`, `core.url`, `core.color`, `core.geo_point`, `core.json`, `core.content_relation`, `core.location_relation`, `core.repeater` — catalogue détaillé dans [`docs/09-field-types-and-richtext.md`](./09-field-types-and-richtext.md)).
 * Contraintes : requis (`isRequired`), traduisible (`isTranslatable`), indexable (`isSearchable`), configuration spécifique validée par le schéma Zod du `FieldType`.
 
 ### 3.2 `Content`, `ContentVersion` et Traductions (i18n)

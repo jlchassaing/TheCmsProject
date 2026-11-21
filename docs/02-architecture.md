@@ -73,7 +73,7 @@ flowchart TB
 | **Base de données** | **PostgreSQL 16+** | Transactions ACID, requêtes récursives (`WITH RECURSIVE`), Materialized Path / `ltree` pour l'arbre de `Locations`, `JSONB` indexé (GIN) pour les champs dynamiques. |
 | **Accès données** | **Drizzle ORM** | Proche du SQL pur (idéal pour les opérations d'arbre complexes et verrous), typage strict, migrations SQL versionnées et auditables. |
 | **Cache & Queues** | **Redis 7+** (avec BullMQ) | Rate limiting distribué, invalidation de cache Delivery, file de tâches asynchrones (publication programmée, traitement d'images, webhooks). |
-| **Back-office Admin** | **React 19 + Vite + TypeScript** | Écosystème riche pour l'éditeur (TipTap/Lexical), vue arbre drag-and-drop, formulaires dynamiques et plugins UI. |
+| **Back-office Admin** | **React 19 + Vite + TypeScript** | Écosystème riche pour l'éditeur (CKEditor 5 extensible), vue arbre drag-and-drop, formulaires dynamiques et plugins UI. |
 | **Routing & Data (Admin)** | **TanStack Router + TanStack Query** | Routing typé, gestion fine du cache serveur, optimistic updates maîtrisées, annulation de requêtes. |
 | **UI / Styling** | **Tailwind CSS + Radix UI** | Composants accessibles (WAI-ARIA), zéro style imposé, personnalisation propre et maintenable. |
 | **Front public** | **Next.js (App Router)** | Cohérence 100 % React, SSR/ISR performant, gestion native du SEO (métadonnées dynamiques, sitemap, `hreflang`), revalidation à la demande. |
@@ -119,6 +119,7 @@ theCmsProject/
 │   ├── validation/               # Schémas Zod réutilisés Front & Back
 │   ├── plugin-sdk/               # Interfaces, helpers et contrats pour auteurs de plugins
 │   ├── field-types/              # FieldTypes officiels (implémentés via @cms/plugin-sdk)
+│   ├── richtext-ckeditor/        # Adaptateur CKEditor 5 extensible + validateur HTML serveur synchronisé
 │   ├── theme-engine/             # Moteur hiérarchique de Designs & Thèmes (résolution + tokens + fallback)
 │   ├── theme-default/            # Thème universel `core.default` (vues génériques, templates de champs, UI)
 │   ├── theme-admin/              # Thème Back-office `core.admin` (étend `core.default`)

@@ -72,9 +72,9 @@ await authz.assertCan(currentUser, {
 * **Validation stricte (Zod)** : chaque `body`, `params`, `querystring` et `headers` attendu est validé par un schéma Zod strict (rejet ou suppression explicite des propriétés inconnues pour prévenir le *Mass Assignment*).
 * **Requêtes SQL** : 100 % des requêtes passent par **Drizzle ORM** avec paramètres liés. Toute requête SQL brute (`sql`) fait l'objet d'une revue obligatoire et ne doit jamais interpoler de chaîne non paramétrée.
 * **Prévention XSS (critique pour un CMS)** :
-  * Les champs texte structurés (`rich_text`) stockent idéalement un **AST JSON typé** (ex. format ProseMirror/TipTap) validé par schéma Zod (nœuds et marques autorisés uniquement, protocoles d'URL restreints à `https:`, `http:`, `mailto:`).
-  * Si du HTML est accepté ou rendu, il est **systématiquement purifié côté serveur** (liste blanche stricte de balises/attributs, suppression totale de `<script>`, `on*`, `javascript:`, `data:` dangereux).
-  * Aucun `dangerouslySetInnerHTML` non encapsulé dans un composant audité et purifié.
+  * Les champs texte riche (`core.rich_text`, édités via **CKEditor 5**) passent impérativement par un **validateur & sanitizer HTML5 serveur en liste blanche stricte** (`RichTextServerValidator`) dérivé dynamiquement de la configuration du champ (`profile`, boutons activés/désactivés) et des `serverHtmlSchema` déclarés par les extensions CKEditor enregistrées (voir [`docs/09-field-types-and-richtext.md`](./09-field-types-and-richtext.md)).
+  * Rejet immédiat (`422`) + journalisation `audit_logs` de tout payload actif (`<script>`, `<svg>`, `<iframe>` non allowlisté, attributs `on*`, protocoles `javascript:`/`vbscript:`/`data:`), interdiction des styles inline arbitraires, et ajout forcé de `rel="noopener noreferrer"` sur les liens externes.
+  * Aucun `dangerouslySetInnerHTML` non encapsulé dans un composant audité consommant exclusivement du HTML validé côté serveur.
 * **Protection CSRF** :
   * Cookies `SameSite=Strict` + vérification stricte de l'en-tête `Origin` / `Referer` + jeton CSRF (double-submit cookie ou custom header vérifié) sur toutes les mutations authentifiées par cookie.
 * **Protection SSRF** :
