@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitepress';
 
-const docsBase = process.env.DOCS_BASE ?? '/TheCmsProject/';
+const docsBase = process.env.DOCS_BASE ?? '/';
 
 export default defineConfig({
   lang: 'fr-FR',
@@ -103,7 +103,7 @@ export default defineConfig({
     },
     footer: {
       message: 'Documentation officielle de TheCmsProject — Licence MIT',
-      copyright: 'Construit avec VitePress et publié via GitHub Pages',
+      copyright: 'Construit avec VitePress et hébergé gratuitement sur Cloudflare Pages',
     },
   },
 });

@@ -49,6 +49,11 @@ pnpm --filter @cms/api db:seed
 
 ---
 
-## GitHub Pages affiche une erreur de déploiement sur dépôt privé
+## Déploiement de la documentation sur dépôt GitHub privé (Cloudflare Pages)
 
-Sur GitHub, la publication GitHub Pages d'un dépôt **privé** nécessite un abonnement GitHub Pro, Team ou Enterprise. Sur un dépôt **public**, GitHub Pages est gratuit. Dans tous les cas, les guides Markdown dans `docs/guide/` restent directement lisibles dans l'interface GitHub et prévisualisables localement avec `pnpm docs:dev`.
+GitHub Pages est payant sur un dépôt privé ; **Cloudflare Pages** est configuré par défaut comme solution 100 % gratuite :
+
+- **Build command** : `pnpm docs:build`
+- **Build output directory** : `docs/.vitepress/dist`
+- **Variable d'environnement** : `NODE_VERSION=22`
+- Si `pnpm` échoue sur Cloudflare Pages, vérifiez que `NODE_VERSION=22` est bien défini (Corepack / pnpm est alors détecté automatiquement via `packageManager` dans `package.json`). En local, prévisualisez toujours avec `pnpm docs:dev`.

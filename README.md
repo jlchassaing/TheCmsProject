@@ -63,9 +63,9 @@ pnpm build          # Build de production API, Admin et Web
 
 ---
 
-## Documentation (Portail VitePress & GitHub Pages)
+## Documentation (Portail VitePress & Cloudflare Pages)
 
-La documentation complète est publiée automatiquement sur **GitHub Pages** via [`.github/workflows/docs.yml`](./.github/workflows/docs.yml) (`pnpm docs:dev` en local, `pnpm docs:build` pour le build statique).
+La documentation complète (VitePress) est prête pour un déploiement **100 % gratuit sur Cloudflare Pages** (même avec un dépôt GitHub privé) : `pnpm docs:build` → `docs/.vitepress/dist` (`NODE_VERSION=22`, en-têtes sécurité inclus via `docs/public/_headers`), et vérifiée en CI par [`.github/workflows/docs.yml`](./.github/workflows/docs.yml). En local : `pnpm docs:dev`.
 
 ### Guides d'installation, de prise en main et d'utilisation
 

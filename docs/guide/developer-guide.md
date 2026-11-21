@@ -96,19 +96,31 @@ La Delivery API (`/api/v1/delivery/*`) est **strictement en lecture seule** (`GE
 
 ---
 
-## 4. Publier cette documentation sur GitHub Pages
+## 4. Publier cette documentation sur Cloudflare Pages (gratuit, dépôt privé inclus)
 
-Le workflow `.github/workflows/docs.yml` construit automatiquement ce portail VitePress et le déploie sur **GitHub Pages** à chaque push sur `main`.
+Ce portail VitePress est prêt pour **Cloudflare Pages** (100 % gratuit même sur un dépôt GitHub privé, déploiements automatiques sur push, aperçus par Pull Request et en-têtes de sécurité appliqués automatiquement via `docs/public/_headers`).
 
-Pour l'activer dans votre dépôt GitHub :
+### Mise en ligne en 4 étapes
 
-1. Ouvrez **Settings → Pages** sur `github.com/jlchassaing/TheCmsProject`.
-2. Dans **Build and deployment → Source**, choisissez **GitHub Actions**.
-3. Le site sera publié automatiquement à l'adresse `https://jlchassaing.github.io/TheCmsProject/`.
+1. Connectez-vous à [dash.cloudflare.com](https://dash.cloudflare.com) et ouvrez **Workers & Pages → Create → Pages → Connect to Git**.
+2. Autorisez Cloudflare sur le dépôt privé `jlchassaing/TheCmsProject` et sélectionnez la branche de production `main`.
+3. Renseignez les paramètres de build suivants :
+   - **Framework preset** : `VitePress` (ou `None`)
+   - **Build command** : `pnpm docs:build`
+   - **Build output directory** : `docs/.vitepress/dist`
+   - **Variable d'environnement** : `NODE_VERSION` = `22`
+4. Cliquez sur **Save and Deploy** : la documentation est immédiatement publiée en HTTPS sur `https://<projet>.pages.dev` (et sur votre domaine personnalisé si souhaité).
+
+::: tip Garder la documentation privée
+Si la documentation ne doit pas être publique, activez **Cloudflare Access** (gratuit jusqu'à 50 utilisateurs) sur le domaine `*.pages.dev` pour restreindre l'accès par e-mail ou fournisseur SSO.
+:::
+
+Le workflow `.github/workflows/docs.yml` valide également `pnpm docs:build` en CI GitHub Actions à chaque modification dans `docs/**`.
 
 En local, prévisualisez la documentation à tout moment :
 
 ```bash
 pnpm docs:dev      # Serveur VitePress avec rechargement à chaud
 pnpm docs:build    # Build statique dans docs/.vitepress/dist
+pnpm docs:preview  # Prévisualisation du build statique
 ```
