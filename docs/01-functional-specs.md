@@ -81,10 +81,19 @@ Une **`Section`** est une étiquette transversale (indépendante de l'arbre) per
 Le CMS supporte le **multi-sites natif** à partir d'un seul arbre :
 * Chaque `Site` définit :
   * un `rootLocationId` (la branche racine visible par ce site),
+  * un **`designId`** (le `Design` hiérarchique de thèmes appliqué au site),
   * ses domaines/hôtes autorisés (`hostnames`) ou préfixes de chemin,
   * ses langues actives et sa langue par défaut (avec stratégie de fallback configurable),
-  * sa configuration publique (thème, métadonnées par défaut, webhooks de revalidation Next.js).
+  * sa configuration publique (métadonnées par défaut, webhooks de revalidation Next.js).
 * L'API Delivery empêche strictement la résolution d'une `Location` située en dehors du sous-arbre `rootLocationId` du site interrogé.
+
+### 3.7 `Theme` et `Design` (Système de thèmes hiérarchique)
+
+* **`Theme`** : ensemble modulaire de templates/composants (layouts, vues de contenus, templates par défaut des champs `FieldTypes`, éléments d'interface UI) et de Design Tokens CSS.
+  * Un **thème par défaut (`core.default`)** s'applique universellement à n'importe quel `ContentType` et fournit des templates par défaut pour chaque `FieldType` et chaque élément d'interface.
+  * Le **thème Back-office (`core.admin`)** étend `core.default` pour offrir l'ergonomie d'administration tout en réutilisant le même moteur.
+* **`Design`** : configuration nommée qui **regroupe plusieurs thèmes appliqués de manière hiérarchique** (chaîne de résolution du thème le plus prioritaire jusqu'au fallback garanti `core.default`), plus d'éventuelles surcharges de Design Tokens validées.
+  * Chaque `Site` est associé à un `Design` (et le Back-office possède son propre `Design` système personnalisable).
 
 ---
 

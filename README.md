@@ -30,11 +30,13 @@ Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stric
 | [05 — Sécurité (Security by Design)](./docs/05-security.md) | Modèle de menaces STRIDE, Auth/2FA, moteur RBAC/ABAC, anti-XSS/CSRF/SSRF/SQLi/IDOR, pipeline média sécurisé, headers HTTP, CI sécurité. |
 | [06 — Conventions & Qualité](./docs/06-conventions.md) | Politique TSDoc & commentaires, TypeScript strict, Conventional Commits, PR Security Checklist, stratégie de tests. |
 | [07 — Backlog Produit & Technique](./docs/07-backlog.md) | Découpage complet par jalons (M0 à M5) synchronisé avec les Issues GitHub et le Project #3. |
+| [08 — Designs & Thèmes Hiérarchiques](./docs/08-design-and-themes.md) | Moteur `@cms/theme-engine`, thème universel `core.default`, thème Back-office `core.admin`, résolution hiérarchique par `Design` et sécurité anti-CSS-injection/SSTI. |
 
 ### Architecture Decision Records (ADRs)
 * [ADR-0001 : Stack technique et monorepo](./docs/adr/0001-tech-stack-and-monorepo.md)
 * [ADR-0002 : Modèle découplé Content / Location en arbre](./docs/adr/0002-content-location-tree-model.md)
 * [ADR-0003 : Architecture de sécurité par conception](./docs/adr/0003-security-architecture.md)
+* [ADR-0004 : Moteur hiérarchique de Designs et Thèmes](./docs/adr/0004-hierarchical-design-and-theme-engine.md)
 
 ---
 

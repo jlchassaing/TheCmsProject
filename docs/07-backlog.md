@@ -16,6 +16,7 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 | `frontend-admin` | Back-office React + Vite |
 | `frontend-web` | Front public de référence Next.js |
 | `modularity` | Architecture plugins, `@cms/plugin-sdk`, `FieldTypes` |
+| `theming` | Moteur de Designs & Thèmes hiérarchiques (`@cms/theme-engine`, `core.default`, `core.admin`) |
 | `documentation` | Documentation, ADRs, OpenAPI |
 | `ci-cd` | Infrastructure locale, Docker, pipelines CI/CD |
 | `priority:high` | Priorité haute / chemin critique |
@@ -55,11 +56,11 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 ## M1 — Core Content/Location, Auth & RBAC/ABAC
 
 ### [M1-01] Modéliser le schéma PostgreSQL complet avec Drizzle ORM et migrations initiales
-* **Labels** : `database`, `backend`, `security`, `priority:high`
-* **Objectif** : Implémenter les schémas Drizzle et migrations SQL pour `content_types`, `field_definitions`, `sections`, `contents`, `content_versions`, `content_translations`, `locations` (avec `public_id` UUID et `path_string` indexé `varchar_pattern_ops`), `sites`, `url_aliases`, `users`, `roles`, `policies`, `user_roles`, `refresh_tokens`, `media_assets`, `media_variants`, `audit_logs`.
+* **Labels** : `database`, `backend`, `security`, `theming`, `priority:high`
+* **Objectif** : Implémenter les schémas Drizzle et migrations SQL pour `content_types`, `field_definitions`, `sections`, `contents`, `content_versions`, `content_translations`, `locations` (avec `public_id` UUID et `path_string` indexé `varchar_pattern_ops`), `designs`, `sites` (avec `design_id`), `url_aliases`, `users`, `roles`, `policies`, `user_roles`, `refresh_tokens`, `media_assets`, `media_variants`, `audit_logs`.
 * **Critères d'acceptation** :
-  * Contraintes d'intégrité en base : racine unique (`parent_id IS NULL`), unicité `(parent_id, content_id)`, unicité `(site_id, language_code, path)`, FK strictes.
-  * Script de seed idempotent créant le nœud racine `/1/`, les branches de base (`/Sites`, `/Médias`), la section `Standard`, les rôles systèmes et un Super Admin initial (mot de passe via variable d'env).
+  * Contraintes d'intégrité en base : racine unique (`parent_id IS NULL`), unicité `(parent_id, content_id)`, unicité `(site_id, language_code, path)`, FK strictes (`sites.design_id -> designs.id`).
+  * Script de seed idempotent créant le nœud racine `/1/`, les branches de base (`/Sites`, `/Médias`), la section `Standard`, les designs systèmes (`default_site`, `admin_design`), les rôles systèmes et un Super Admin initial (mot de passe via variable d'env).
   * Schéma documenté par TSDoc et testé sur PostgreSQL réel.
 
 ### [M1-02] Implémenter l'authentification sécurisée (Argon2id, JWT, Refresh Rotation, 2FA TOTP)
@@ -107,6 +108,14 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 ---
 
 ## M2 — Back-office Admin React (MVP)
+
+### [M2-00] Implémenter `@cms/theme-engine`, le thème par défaut (`core.default`) et le thème Back-office (`core.admin`)
+* **Labels** : `frontend-admin`, `modularity`, `theming`, `security`, `priority:high`
+* **Objectif** : Construire le moteur hiérarchique de Designs & Thèmes (`packages/theme-engine`), le thème par défaut universel (`core.default`) capable de rendre tout `ContentType` et tous les `FieldTypes`, et le thème Back-office (`core.admin`) qui étend `core.default`.
+* **Critères d'acceptation** :
+  * Résolution hiérarchique déterministe (`content.*`, `field.*`, `layout.*`, `ui.*`) avec fallback garanti sur `core.default` et prévention des cycles dans `extends`.
+  * Fusion en cascade des Design Tokens CSS avec validation Zod anti-CSS Injection.
+  * Isolation de chaque template dans un `ErrorBoundary` avec repli automatique.
 
 ### [M2-01] Initialiser l'application Back-office React (Vite + TanStack + Radix/Tailwind) & Auth/2FA
 * **Labels** : `frontend-admin`, `security`, `priority:high`
@@ -200,10 +209,18 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 * **Labels** : `frontend-web`, `security`, `priority:high`
 * **Objectif** : Créer `apps/web` consommant uniquement la Delivery API : résolution catch-all `[[...slug]]`, détection Multi-sites & i18n, registre de composants par `ContentType`, rendu sécurisé du RichText, SEO (`metadata`, `sitemap.xml`, `robots.txt`, `hreflang`), revalidation ISR signée HMAC et mode Preview sécurisé des brouillons.
 * **Critères d'acceptation** :
-  * Rendu complet d'un site multi-langue avec redirections 301 transparentes.
+  * Rendu complet d'un site multi-langue avec redirections 301 transparentes et résolution des templates via `@cms/theme-engine`.
   * Endpoint `/api/revalidate` protégé par signature HMAC-SHA256 à comparaison temps constant (`timingSafeEqual`).
   * Prévisualisation d'un brouillon fonctionnelle uniquement avec un jeton signé court valide.
   * Headers de sécurité (CSP stricte avec nonce, HSTS, X-Content-Type-Options) configurés.
+
+### [M4-04] Implémenter la gestion des Designs hiérarchiques (BDD, API Admin/Delivery, UI Admin) et le rendu multi-thèmes Next.js
+* **Labels** : `backend`, `database`, `frontend-admin`, `frontend-web`, `theming`, `security`, `priority:high`
+* **Objectif** : Permettre la création/administration de `Designs` regroupant plusieurs thèmes hiérarchiques, leur affectation à un `Site` (ou au Back-office `admin_design`), et leur résolution dynamique côté Delivery API et Next.js.
+* **Critères d'acceptation** :
+  * CRUD Admin `/api/v1/admin/designs` protégé par RBAC (`design:manage`), validant l'allowlist des thèmes et les `token_overrides` (anti-CSS Injection), tracé dans `audit_logs`.
+  * Écran Back-office permettant d'ordonner les thèmes d'un `Design` (drag-and-drop), d'ajuster les tokens autorisés et d'associer un `Design` à chaque `Site`.
+  * Thème de démonstration enfant livré pour valider la surcharge partielle et l'héritage hiérarchique de bout en bout.
 
 ---
 

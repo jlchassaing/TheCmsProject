@@ -79,6 +79,10 @@ await authz.assertCan(currentUser, {
   * Cookies `SameSite=Strict` + vérification stricte de l'en-tête `Origin` / `Referer` + jeton CSRF (double-submit cookie ou custom header vérifié) sur toutes les mutations authentifiées par cookie.
 * **Protection SSRF** :
   * Pour les webhooks (ex. revalidation Next.js) ou imports d'URL : validation stricte du schéma (`https:` obligatoire en production), résolution DNS préalable et **blocage impératif des plages privées/loopback/link-local** (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.169.254`, `::1`, `fc00::/7`), suivi de redirections désactivé.
+* **Sécurité des Designs & Thèmes (anti-SSTI / anti-CSS Injection)** :
+  * Les thèmes sont enregistrés uniquement par **allowlist statique côté code/build** (aucun téléversement de templates exécutables depuis l'interface Admin).
+  * Les `token_overrides` stockés sur un `Design` passent par une validation Zod ultra-stricte (allowlist de clés + validation stricte des formats couleur/taille/police, rejet de `url(`, `@import`, `;`, `{`, `}`, `</style`).
+  * La gestion des `Designs` et leur association aux `Sites` exigent les permissions RBAC dédiées (`design:manage`, `site:configure`) et sont tracées dans `audit_logs`.
 
 ---
 

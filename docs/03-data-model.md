@@ -32,6 +32,7 @@ erDiagram
     LOCATIONS ||--o{ LOCATIONS : "parent de"
     LOCATIONS ||--o{ URL_ALIASES : "routé par"
     SITES }o--|| LOCATIONS : "racine (root_location)"
+    SITES }o--|| DESIGNS : "utilise"
     SITES ||--o{ URL_ALIASES : "scope"
 
     CONTENTS ||--o{ MEDIA_ASSETS : "associe"
@@ -149,6 +150,19 @@ erDiagram
 * Une `Location` ne peut jamais devenir son propre parent ou enfant d'un de ses descendants (vérification anti-cycle dans le service + contrainte sur `path_string`).
 * Une seule `Location` racine (`parent_id IS NULL`) via un index partiel unique : `CREATE UNIQUE INDEX uq_locations_root ON locations ((true)) WHERE parent_id IS NULL`.
 
+#### `designs`
+| Colonne | Type | Contraintes / Description |
+| :--- | :--- | :--- |
+| `id` | `uuid` | PK |
+| `identifier` | `varchar(64)` | `UNIQUE NOT NULL` (ex. `default_site`, `admin_design`, `corporate_winter`) |
+| `name` | `jsonb` | Libellés i18n |
+| `description` | `jsonb` | Descriptions i18n |
+| `target` | `varchar(16)` | `'site'` ou `'admin'` |
+| `themes` | `jsonb` | Liste ordonnée (priorité haute -> basse) d'identifiants de thèmes allowlistés (ex. `["acme.winter", "acme.corporate", "core.default"]`) |
+| `token_overrides` | `jsonb` | Surcharges de Design Tokens CSS validées par schéma Zod strict (anti-CSS Injection) |
+| `is_system` | `boolean` | Empêche la suppression des designs systèmes (`default_site`, `admin_design`) |
+| `created_at` / `updated_at` | `timestamptz` | Horodatage UTC |
+
 #### `sites`
 | Colonne | Type | Contraintes / Description |
 | :--- | :--- | :--- |
@@ -156,6 +170,7 @@ erDiagram
 | `identifier` | `varchar(64)` | `UNIQUE NOT NULL` (ex. `corporate_fr`, `blog_intl`) |
 | `name` | `varchar(120)` | Nom lisible |
 | `root_location_id` | `bigint` | FK -> `locations.id` |
+| `design_id` | `uuid` | FK -> `designs.id` (`ON DELETE RESTRICT`, design hiérarchique appliqué au site) |
 | `hostnames` | `jsonb` | Liste des hôtes autorisés (`["www.example.com"]`) |
 | `default_language` | `varchar(16)` | Langue par défaut |
 | `enabled_languages` | `jsonb` | Langues activées pour ce site |

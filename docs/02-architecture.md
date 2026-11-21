@@ -115,10 +115,13 @@ theCmsProject/
 │       └── tests/
 │
 ├── packages/
-│   ├── shared-types/             # Types métier partagés (Content, Location, Policy, Site, API DTOs)
+│   ├── shared-types/             # Types métier partagés (Content, Location, Policy, Site, Design, API DTOs)
 │   ├── validation/               # Schémas Zod réutilisés Front & Back
 │   ├── plugin-sdk/               # Interfaces, helpers et contrats pour auteurs de plugins
 │   ├── field-types/              # FieldTypes officiels (implémentés via @cms/plugin-sdk)
+│   ├── theme-engine/             # Moteur hiérarchique de Designs & Thèmes (résolution + tokens + fallback)
+│   ├── theme-default/            # Thème universel `core.default` (vues génériques, templates de champs, UI)
+│   ├── theme-admin/              # Thème Back-office `core.admin` (étend `core.default`)
 │   └── ui/                       # Design system partagé (Radix + Tailwind)
 │
 ├── plugins/                      # Plugins officiels optionnels (ex: seo-meta, audit-exporter)
