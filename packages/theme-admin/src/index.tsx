@@ -9,7 +9,7 @@ export interface AdminShellSlotProps {
   readonly activeNav: string;
   readonly onNavigate: (section: string) => void;
   readonly onLogout: () => void;
-  readonly sidebar: ReactNode;
+  readonly sidebar?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -116,17 +116,25 @@ function AdminShellLayout({
         </div>
       </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', minHeight: 0 }}>
-        <aside
-          style={{
-            background: 'var(--cms-color-surface)',
-            borderRight: '1px solid var(--cms-color-border)',
-            padding: '1rem',
-            overflowY: 'auto',
-          }}
-        >
-          {sidebar}
-        </aside>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: sidebar ? '300px 1fr' : '1fr',
+          minHeight: 0,
+        }}
+      >
+        {sidebar ? (
+          <aside
+            style={{
+              background: 'var(--cms-color-surface)',
+              borderRight: '1px solid var(--cms-color-border)',
+              padding: '1rem',
+              overflowY: 'auto',
+            }}
+          >
+            {sidebar}
+          </aside>
+        ) : null}
         <main style={{ padding: '1.5rem', overflowY: 'auto' }}>{children}</main>
       </div>
     </div>

@@ -182,6 +182,10 @@ body {
   min-height: 0;
 }
 
+.cms-admin-body--no-sidebar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .cms-admin-sidebar {
   background: var(--cms-color-surface);
   border-right: 1px solid var(--cms-color-border);

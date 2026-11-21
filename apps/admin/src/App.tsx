@@ -180,7 +180,7 @@ function AuthenticatedAdminShell({
           onToggleColorScheme,
           adminDesignId,
           onSwitchAdminDesign,
-          sidebar: (
+          sidebar: isTreeSection(activeNav) ? (
             <LocationTreeSidebar
               sectionKey={activeTreeSection}
               rootLocation={currentRoot}
@@ -191,7 +191,7 @@ function AuthenticatedAdminShell({
                 setActiveNav(activeTreeSection);
               }}
             />
-          ),
+          ) : null,
           children: isTreeSection(activeNav) ? (
             <LocationWorkspacePanel
               sectionKey={activeNav}

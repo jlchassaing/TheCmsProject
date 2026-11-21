@@ -25,7 +25,7 @@ export interface ModernAdminShellProps {
   readonly activeNav: string;
   readonly onNavigate: (section: string) => void;
   readonly onLogout: () => void;
-  readonly sidebar: ReactNode;
+  readonly sidebar?: ReactNode;
   readonly children: ReactNode;
   readonly colorScheme?: AdminColorScheme;
   readonly onToggleColorScheme?: () => void;
@@ -75,9 +75,11 @@ function ModernAdminShellLayout({
         <a href="#admin-main-content" className="cms-skip-link">
           Aller au contenu principal
         </a>
-        <a href="#admin-sidebar-tree" className="cms-skip-link">
-          Aller à l&apos;arborescence
-        </a>
+        {sidebar ? (
+          <a href="#admin-sidebar-tree" className="cms-skip-link">
+            Aller à l&apos;arborescence
+          </a>
+        ) : null}
         <a href="#admin-main-nav" className="cms-skip-link">
           Aller à la navigation principale
         </a>
@@ -170,14 +172,16 @@ function ModernAdminShellLayout({
         </div>
       </header>
 
-      <div className="cms-admin-body">
-        <aside
-          id="admin-sidebar-tree"
-          aria-label="Arborescence des contenus"
-          className="cms-admin-sidebar"
-        >
-          {sidebar}
-        </aside>
+      <div className={sidebar ? 'cms-admin-body' : 'cms-admin-body cms-admin-body--no-sidebar'}>
+        {sidebar ? (
+          <aside
+            id="admin-sidebar-tree"
+            aria-label="Arborescence des contenus"
+            className="cms-admin-sidebar"
+          >
+            {sidebar}
+          </aside>
+        ) : null}
 
         <main id="admin-main-content" tabIndex={-1} className="cms-admin-main">
           {children}
