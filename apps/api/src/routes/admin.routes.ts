@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { createDefaultFieldTypeRegistry, type FieldTypeRegistry } from '@cms/field-types';
 import type { AuthenticatedActor } from '@cms/shared-types';
 import { locationPathStringSchema, simpleIdentifierSchema, uuidSchema } from '@cms/validation';
+import { resolveAllowedAdminOrigins } from '../app';
 import type { ApiEnv } from '../config/env';
 import type { CmsDatabase } from '../db/client';
 import { policies, roles, sections, users } from '../db/schema/index';
@@ -49,10 +50,11 @@ function setRefreshCookie(reply: FastifyReply, env: ApiEnv, refreshToken: string
   });
 }
 
-/** Vérifie l'en-tête Origin contre `ADMIN_ORIGIN` sur les mutations authentifiées par cookie (anti-CSRF). */
+/** Vérifie l'en-tête Origin contre les origines Admin autorisées sur les mutations authentifiées par cookie (anti-CSRF). */
 function assertTrustedAdminOrigin(request: FastifyRequest, env: ApiEnv): void {
   const origin = request.headers.origin;
-  if (origin && origin !== env.ADMIN_ORIGIN) {
+  const allowed = resolveAllowedAdminOrigins(env);
+  if (origin && !allowed.includes(origin)) {
     throw new ForbiddenError('Origine HTTP non autorisée (protection CSRF).');
   }
 }

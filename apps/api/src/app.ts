@@ -40,6 +40,24 @@ export interface BuildAppOptions {
 }
 
 /**
+ * Construit la liste stricte des origines autorisées pour l'Admin API.
+ * En production : exclusivement `env.ADMIN_ORIGIN`.
+ * En développement : accepte l'équivalent loopback `localhost` <-> `127.0.0.1` sur le même port.
+ */
+export function resolveAllowedAdminOrigins(env: ApiEnv): string[] {
+  const origins = [env.ADMIN_ORIGIN];
+  if (env.NODE_ENV === 'development') {
+    const parsed = new URL(env.ADMIN_ORIGIN);
+    if (parsed.hostname === '127.0.0.1') {
+      origins.push(`${parsed.protocol}//localhost${parsed.port ? `:${parsed.port}` : ''}`);
+    } else if (parsed.hostname === 'localhost') {
+      origins.push(`${parsed.protocol}//127.0.0.1${parsed.port ? `:${parsed.port}` : ''}`);
+    }
+  }
+  return origins;
+}
+
+/**
  * Construit et configure l'instance Fastify cœur de `@cms/api`.
  *
  * Met en place :
@@ -114,7 +132,7 @@ export async function buildApp(
         frameAncestors: ["'none'"],
       },
     },
-    crossOriginResourcePolicy: { policy: 'same-origin' },
+    crossOriginResourcePolicy: { policy: 'same-site' },
     hsts:
       env.NODE_ENV === 'production'
         ? { maxAge: 31536000, includeSubDomains: true, preload: false }
@@ -257,7 +275,7 @@ export async function buildApp(
     async function adminApiScope(adminApp) {
       // SECURITY : CORS strict limité à l'origine explicite du Back-office Admin
       await adminApp.register(fastifyCors, {
-        origin: [env.ADMIN_ORIGIN],
+        origin: resolveAllowedAdminOrigins(env),
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       });
