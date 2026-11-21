@@ -206,14 +206,16 @@ Contrainte : `UNIQUE (site_id, language_code, path)` pour garantir l'unicité d'
 
 ### 3.4 Sécurité, RBAC/ABAC, Médias et Audit
 
-#### `users`, `roles`, `policies`, `user_roles`
+#### `users`, `roles`, `policies`, `user_roles`, `group_roles`
 
-- **`users`** : `id`, `email` (unique normalisé en minuscules), `password_hash` (Argon2id), `display_name`, `is_active`, `mfa_enabled`, `mfa_secret_encrypted`, `mfa_recovery_codes_hash`, `failed_login_attempts`, `locked_until`, `last_login_at`.
+- **`users`** : `id`, `content_id` (FK unique optionnelle -> `contents.id`, relie le compte au contenu `user` placé dans `/1/2/`), `email` (unique normalisé en minuscules), `password_hash` (Argon2id), `display_name`, `is_active`, `mfa_enabled`, `mfa_secret_encrypted`, `mfa_recovery_codes_hash`, `failed_login_attempts`, `locked_until`, `last_login_at`.
 - **`refresh_tokens`** : `id`, `user_id`, `token_hash` (SHA-256, jamais stocké en clair), `family_id` (détection de réutilisation de jeton volé), `expires_at`, `revoked_at`, `user_agent`, `ip_address`.
 - **`roles`** : `id`, `identifier`, `name`, `description`, `is_system`.
 - **`policies`** :
-  - `id`, `role_id`, `module` (ex. `content`, `location`, `media`, `user`, `role`, `site`, `audit`), `action` (ex. `read`, `create`, `edit`, `publish`, `delete`, `move`, `*`),
-  - `limitations` (`jsonb`) : ex. `{ "subtreePath": ["/1/2/10/"], "contentTypes": ["article"], "sections": ["uuid"], "ownerOnly": false, "languages": ["fr-FR"] }`.
+  - `id`, `role_id`, `module` (issu du registre officiel : `content`, `location`, `media`, `user`, `role`, `section`, `content_type`, `design`, `site`, `workflow`, `audit`), `action` (fonction du module, ou `*`),
+  - `limitations` (`jsonb`) : ex. `{ "subtreePaths": ["/1/4/"], "contentTypes": ["article"], "sectionIds": ["uuid"], "ownerOnly": false, "languages": ["fr-FR"] }`.
+- **`user_roles`** : attribution directe d'un rôle à un utilisateur (`(user_id, role_id)`).
+- **`group_roles`** : attribution d'un rôle à un groupe d'utilisateurs (`(group_content_id, role_id)`). Tout utilisateur placé (directement ou via multi-placement) dans le sous-arbre d'un `user_group` hérite automatiquement des rôles de ce groupe et de ses groupes ancêtres.
 
 #### `media_assets` & `media_variants`
 

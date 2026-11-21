@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { AuthenticatedActor, PolicyDto } from '@cms/shared-types';
 import type { ApiEnv } from '../../config/env';
 import type { CmsDatabase } from '../../db/client';
-import { policies, refreshTokens, userRoles, users } from '../../db/schema/index';
+import {
+  groupRoles,
+  locations,
+  policies,
+  refreshTokens,
+  userRoles,
+  users,
+} from '../../db/schema/index';
 import { ForbiddenError, UnauthorizedError, ValidationError } from '../../errors/domain-errors';
 import type { AuditService } from '../../security/audit';
 import {
@@ -413,7 +420,12 @@ export class AuthService {
    * Résout un `AuthenticatedActor` complet (identité + politiques RBAC/ABAC agrégées)
    * depuis PostgreSQL à partir de l'identifiant utilisateur vérifié dans le JWT.
    *
-   * @security Toujours résolu côté serveur en base pour refléter immédiatement toute révocation de rôle.
+   * Agrège deux sources de rôles cumulatives :
+   * 1. Les rôles attribués directement à l'utilisateur (`user_roles`).
+   * 2. Les rôles attribués aux **groupes ancêtres** (`group_roles`) de toutes les `Locations`
+   *    où l'utilisateur (`users.content_id`) est placé dans la branche `/1/2/...`.
+   *
+   * @security Toujours résolu côté serveur en base pour refléter immédiatement toute révocation de rôle ou déplacement de groupe.
    */
   public async resolveActor(userId: string, mfaVerified: boolean): Promise<AuthenticatedActor> {
     const [user] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
@@ -421,7 +433,8 @@ export class AuthService {
       throw new ForbiddenError('Compte utilisateur inactif ou supprimé.');
     }
 
-    const rows = await this.db
+    // 1. Politiques issues des rôles directs (`user_roles`)
+    const directRows = await this.db
       .select({
         module: policies.module,
         action: policies.action,
@@ -431,7 +444,46 @@ export class AuthService {
       .innerJoin(policies, eq(userRoles.roleId, policies.roleId))
       .where(eq(userRoles.userId, user.id));
 
-    const actorPolicies: PolicyDto[] = rows.map((row) => ({
+    // 2. Politiques héritées des groupes d'utilisateurs ancêtres dans `/1/2/...` (`group_roles`)
+    let inheritedRows: typeof directRows = [];
+    if (user.contentId) {
+      const userLocations = await this.db
+        .select({ pathString: locations.pathString })
+        .from(locations)
+        .where(eq(locations.contentId, user.contentId));
+
+      const ancestorLocationIds = new Set<bigint>();
+      for (const loc of userLocations) {
+        for (const seg of loc.pathString.split('/').filter((s) => s.length > 0)) {
+          ancestorLocationIds.add(BigInt(seg));
+        }
+      }
+
+      if (ancestorLocationIds.size > 0) {
+        const ancestorLocs = await this.db
+          .select({ contentId: locations.contentId })
+          .from(locations)
+          .where(inArray(locations.id, [...ancestorLocationIds]));
+
+        const groupContentIds = [...new Set(ancestorLocs.map((l) => l.contentId))].filter(
+          (cid) => cid !== user.contentId,
+        );
+
+        if (groupContentIds.length > 0) {
+          inheritedRows = await this.db
+            .select({
+              module: policies.module,
+              action: policies.action,
+              limitations: policies.limitations,
+            })
+            .from(groupRoles)
+            .innerJoin(policies, eq(groupRoles.roleId, policies.roleId))
+            .where(inArray(groupRoles.groupContentId, groupContentIds));
+        }
+      }
+    }
+
+    const actorPolicies: PolicyDto[] = [...directRows, ...inheritedRows].map((row) => ({
       module: row.module,
       action: row.action,
       limitations: row.limitations,

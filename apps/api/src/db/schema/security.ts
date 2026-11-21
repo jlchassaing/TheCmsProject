@@ -24,6 +24,8 @@ export const users = pgTable(
   'users',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    /** Lien optionnel vers le `Content` de type `user` placé dans `/1/2/` (section `users`). */
+    contentId: uuid('content_id'),
     email: varchar('email', { length: 255 }).notNull(),
     passwordHash: text('password_hash').notNull(),
     displayName: varchar('display_name', { length: 120 }).notNull(),
@@ -76,7 +78,7 @@ export const policies = pgTable(
 );
 
 /**
- * Table de jointure `user_roles` — attribution N-N des rôles aux utilisateurs.
+ * Table de jointure `user_roles` — attribution directe N-N des rôles aux utilisateurs.
  */
 export const userRoles = pgTable(
   'user_roles',
@@ -90,6 +92,27 @@ export const userRoles = pgTable(
     assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.roleId] })],
+);
+
+/**
+ * Table de jointure `group_roles` — attribution N-N des rôles aux groupes d'utilisateurs
+ * (`Content` de type `user_group` placés sous le nœud `/1/2/`).
+ *
+ * Tous les utilisateurs placés dans le sous-arbre d'un groupe héritent de ses rôles.
+ */
+export const groupRoles = pgTable(
+  'group_roles',
+  {
+    groupContentId: uuid('group_content_id').notNull(),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupContentId, table.roleId] }),
+    index('idx_group_roles_role_id').on(table.roleId),
+  ],
 );
 
 /**

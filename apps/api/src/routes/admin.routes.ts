@@ -16,6 +16,7 @@ import { LocationTreeService } from '../modules/locations/location-tree.service'
 import { RbacService } from '../modules/rbac/rbac.service';
 import { AuditService } from '../security/audit';
 import { verifyAccessToken } from '../security/crypto';
+import { CORE_PERMISSION_MODULES } from '../security/modules-registry';
 import { PolicyDecisionPoint } from '../security/pdp';
 
 /** Nom du cookie sécurisé transportant le Refresh Token opaque. */
@@ -528,7 +529,78 @@ export async function registerAdminRoutes(
     },
   );
 
-  // --- 4. RBAC (Rôles & Utilisateurs) ---
+  // --- 4. RBAC (Modules/Fonctions, Rôles, Groupes & Utilisateurs) ---
+
+  app.get(
+    '/modules',
+    {
+      schema: {
+        tags: ['RBAC'],
+        summary: 'Catalogue officiel des modules et fonctions autorisables',
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      pdp.assertCan(actor, { module: 'role', action: 'read' });
+      return CORE_PERMISSION_MODULES;
+    },
+  );
+
+  app.get(
+    '/user-groups',
+    {
+      schema: {
+        tags: ['RBAC'],
+        summary: 'Liste les groupes d’utilisateurs (/1/2/...) et leurs rôles attribués',
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return rbacService.listUserGroups(actor);
+    },
+  );
+
+  app.post(
+    '/roles/:roleId/assign-user',
+    {
+      schema: {
+        tags: ['RBAC'],
+        summary: 'Attribue directement un rôle à un utilisateur',
+        params: z.object({ roleId: uuidSchema }),
+        body: z.object({ userId: uuidSchema }).strict(),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      await rbacService.assignRoleToUser(actor, request.params.roleId, request.body.userId, {
+        ip: request.ip,
+        requestId: request.id,
+      });
+      return reply.status(204).send();
+    },
+  );
+
+  app.post(
+    '/roles/:roleId/assign-group',
+    {
+      schema: {
+        tags: ['RBAC'],
+        summary: 'Attribue un rôle à un groupe d’utilisateurs (hérité par tout le sous-arbre)',
+        params: z.object({ roleId: uuidSchema }),
+        body: z.object({ groupContentId: uuidSchema }).strict(),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      await rbacService.assignRoleToGroup(
+        actor,
+        request.params.roleId,
+        request.body.groupContentId,
+        { ip: request.ip, requestId: request.id },
+      );
+      return reply.status(204).send();
+    },
+  );
 
   app.get(
     '/roles',

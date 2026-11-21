@@ -19,6 +19,7 @@ import {
   verifyPassword,
   verifyTotpCode,
 } from './crypto';
+import { isValidModuleFunction } from './modules-registry';
 import { PolicyDecisionPoint } from './pdp';
 
 const TEST_AES_KEY = '0123456789abcdef'.repeat(4);
@@ -218,6 +219,18 @@ describe('SECURITY — M1 Crypto, 2FA TOTP, JWT, RBAC/ABAC PDP, Audit & Tree Inv
 
       const moved = computeMovedPathAndDepth('/1/2/15/42/', '/1/2/15/', '/1/9/15/', 0, 3);
       expect(moved).toEqual({ pathString: '/1/9/15/42/', depth: 3 });
+    });
+  });
+
+  describe('Module / Function Permission Registry', () => {
+    it('accepts valid module:function pairs and rejects unknown ones', () => {
+      expect(isValidModuleFunction('*', '*')).toBe(true);
+      expect(isValidModuleFunction('content', 'publish')).toBe(true);
+      expect(isValidModuleFunction('media', 'upload')).toBe(true);
+      expect(isValidModuleFunction('content', '*')).toBe(true);
+      expect(isValidModuleFunction('*', 'read')).toBe(false);
+      expect(isValidModuleFunction('unknown_module', 'read')).toBe(false);
+      expect(isValidModuleFunction('content', 'nonexistent_fn')).toBe(false);
     });
   });
 });

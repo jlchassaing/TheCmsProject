@@ -49,6 +49,10 @@ export interface LocationDto {
   readonly invisible: boolean;
   /** `true` si cette `Location` est la `mainLocation` de son `Content`. */
   readonly isMain: boolean;
+  /** Nom lisible traduit du `Content` associé (optionnel selon l'endpoint). */
+  readonly contentName?: string;
+  /** Identifiant du `ContentType` associé (ex. `folder`, `user_group`, `site_root`). */
+  readonly contentTypeIdentifier?: string;
 }
 
 /**

@@ -3,17 +3,32 @@ import { useState, type FormEvent, type ReactElement } from 'react';
 import { adminApi, ApiProblemError } from '../../api/client';
 
 /**
- * Écran d'administration Utilisateurs & Rôles/Politiques RBAC+ABAC par sous-arbre (`#13`).
+ * Écran d'administration Utilisateurs, Groupes (`/1/2/`), Modules/Fonctions et Rôles RBAC/ABAC (`#13`).
  */
 export function RbacPanel(): ReactElement {
   const queryClient = useQueryClient();
   const [roleIdentifier, setRoleIdentifier] = useState('');
   const [roleName, setRoleName] = useState('');
-  const [subtreePath, setSubtreePath] = useState('/1/2/');
+  const [selectedModule, setSelectedModule] = useState('content');
+  const [selectedAction, setSelectedAction] = useState('edit');
+  const [subtreePath, setSubtreePath] = useState('/1/4/');
+  const [assignRoleId, setAssignRoleId] = useState('');
+  const [assignGroupId, setAssignGroupId] = useState('');
+  const [assignUserId, setAssignUserId] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const modulesQuery = useQuery({
+    queryKey: ['permission-modules'],
+    queryFn: () => adminApi.listPermissionModules(),
+  });
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: () => adminApi.listRoles() });
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: () => adminApi.listUsers() });
+  const groupsQuery = useQuery({
+    queryKey: ['user-groups'],
+    queryFn: () => adminApi.listUserGroups(),
+  });
+
+  const activeModuleSpec = modulesQuery.data?.find((m) => m.module === selectedModule);
 
   const handleCreateScopedRole = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -24,30 +39,68 @@ export function RbacPanel(): ReactElement {
         name: roleName,
         policies: [
           {
-            module: 'content',
-            action: 'create',
-            limitations: { subtreePaths: [subtreePath] },
-          },
-          {
-            module: 'location',
-            action: 'read',
-            limitations: { subtreePaths: [subtreePath] },
+            module: selectedModule,
+            action: selectedAction,
+            ...(subtreePath.trim().length > 0
+              ? { limitations: { subtreePaths: [subtreePath.trim()] } }
+              : {}),
           },
         ],
       });
       setRoleIdentifier('');
       setRoleName('');
-      setFeedback('Rôle RBAC/ABAC créé avec limitation par sous-arbre.');
+      setFeedback('Rôle RBAC/ABAC créé avec succès.');
       await queryClient.invalidateQueries({ queryKey: ['roles'] });
     } catch (err) {
       setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur création rôle.');
     }
   };
 
+  const handleAssignToGroup = async (): Promise<void> => {
+    if (!assignRoleId || !assignGroupId) return;
+    setFeedback(null);
+    try {
+      await adminApi.assignRoleToGroup(assignRoleId, assignGroupId);
+      setFeedback('Rôle associé au groupe (hérité par tous ses membres).');
+      await queryClient.invalidateQueries({ queryKey: ['user-groups'] });
+    } catch (err) {
+      setFeedback(
+        err instanceof ApiProblemError ? err.problem.detail : 'Erreur attribution groupe.',
+      );
+    }
+  };
+
+  const handleAssignToUser = async (): Promise<void> => {
+    if (!assignRoleId || !assignUserId) return;
+    setFeedback(null);
+    try {
+      await adminApi.assignRoleToUser(assignRoleId, assignUserId);
+      setFeedback('Rôle associé directement à l’utilisateur.');
+    } catch (err) {
+      setFeedback(
+        err instanceof ApiProblemError ? err.problem.detail : 'Erreur attribution utilisateur.',
+      );
+    }
+  };
+
   return (
     <div style={{ display: 'grid', gap: '1.5rem' }}>
-      <h2 style={{ margin: 0 }}>Utilisateurs &amp; Rôles (RBAC / ABAC)</h2>
+      <h2 style={{ margin: 0 }}>
+        Utilisateurs, Groupes (`/1/2/`) &amp; Rôles (Modules / Fonctions)
+      </h2>
       {feedback ? <p style={{ fontWeight: 600 }}>{feedback}</p> : null}
+
+      <section>
+        <h3>Groupes d&apos;utilisateurs dans l&apos;arbre ({groupsQuery.data?.length ?? 0})</h3>
+        <ul>
+          {(groupsQuery.data ?? []).map((g) => (
+            <li key={g.contentId}>
+              <strong>{g.name}</strong> (<code>{g.pathString}</code>) — Rôles :{' '}
+              {g.roles.map((r) => r.name).join(', ') || 'Aucun'}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section>
         <h3>Utilisateurs ({usersQuery.data?.length ?? 0})</h3>
@@ -65,8 +118,8 @@ export function RbacPanel(): ReactElement {
         <ul>
           {(rolesQuery.data ?? []).map((r) => (
             <li key={r.id}>
-              <strong>{r.name}</strong> (<code>{r.identifier}</code>) — {r.policies.length}{' '}
-              politique(s)
+              <strong>{r.name}</strong> (<code>{r.identifier}</code>) —{' '}
+              {r.policies.map((p) => `${p.module}:${p.action}`).join(', ') || 'Aucune politique'}
             </li>
           ))}
         </ul>
@@ -79,34 +132,106 @@ export function RbacPanel(): ReactElement {
           background: 'var(--cms-color-surface)',
           border: '1px solid var(--cms-color-border)',
           borderRadius: 'var(--cms-radius-md)',
-          display: 'flex',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
+          display: 'grid',
+          gap: '0.65rem',
         }}
       >
-        <input
-          type="text"
-          required
-          placeholder="identifiant_role"
-          value={roleIdentifier}
-          onChange={(e) => setRoleIdentifier(e.target.value)}
-        />
-        <input
-          type="text"
-          required
-          placeholder="Nom du rôle"
-          value={roleName}
-          onChange={(e) => setRoleName(e.target.value)}
-        />
-        <input
-          type="text"
-          required
-          placeholder="Sous-arbre ex: /1/2/"
-          value={subtreePath}
-          onChange={(e) => setSubtreePath(e.target.value)}
-        />
-        <button type="submit">Créer un rôle restreint au sous-arbre</button>
+        <h3 style={{ margin: 0 }}>Créer un rôle (Module + Fonction + Restriction sous-arbre)</h3>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            required
+            placeholder="identifiant_role"
+            value={roleIdentifier}
+            onChange={(e) => setRoleIdentifier(e.target.value)}
+          />
+          <input
+            type="text"
+            required
+            placeholder="Nom du rôle"
+            value={roleName}
+            onChange={(e) => setRoleName(e.target.value)}
+          />
+          <select
+            value={selectedModule}
+            onChange={(e) => {
+              const nextMod = e.target.value;
+              setSelectedModule(nextMod);
+              const firstFn = modulesQuery.data?.find((m) => m.module === nextMod)?.functions[0]
+                ?.id;
+              if (firstFn) setSelectedAction(firstFn);
+            }}
+          >
+            {(modulesQuery.data ?? []).map((m) => (
+              <option key={m.module} value={m.module}>
+                {m.label} ({m.module})
+              </option>
+            ))}
+          </select>
+          <select value={selectedAction} onChange={(e) => setSelectedAction(e.target.value)}>
+            {(activeModuleSpec?.functions ?? []).map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label} ({f.id})
+              </option>
+            ))}
+            <option value="*">Toutes les fonctions (*)</option>
+          </select>
+          <input
+            type="text"
+            placeholder="Sous-arbre optionnel ex: /1/4/"
+            value={subtreePath}
+            onChange={(e) => setSubtreePath(e.target.value)}
+          />
+          <button type="submit">Créer le rôle</button>
+        </div>
       </form>
+
+      <section
+        style={{
+          padding: '1rem',
+          background: 'var(--cms-color-surface)',
+          border: '1px solid var(--cms-color-border)',
+          borderRadius: 'var(--cms-radius-md)',
+          display: 'grid',
+          gap: '0.65rem',
+        }}
+      >
+        <h3 style={{ margin: 0 }}>Associer un rôle à un Groupe ou à un Utilisateur</h3>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <select value={assignRoleId} onChange={(e) => setAssignRoleId(e.target.value)}>
+            <option value="">Choisir un rôle…</option>
+            {(rolesQuery.data ?? []).map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+
+          <select value={assignGroupId} onChange={(e) => setAssignGroupId(e.target.value)}>
+            <option value="">Choisir un groupe (/1/2/…)…</option>
+            {(groupsQuery.data ?? []).map((g) => (
+              <option key={g.contentId} value={g.contentId}>
+                {g.name} ({g.pathString})
+              </option>
+            ))}
+          </select>
+          <button type="button" onClick={() => void handleAssignToGroup()}>
+            Attribuer au groupe
+          </button>
+
+          <select value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)}>
+            <option value="">Ou choisir un utilisateur…</option>
+            {(usersQuery.data ?? []).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.displayName} ({u.email})
+              </option>
+            ))}
+          </select>
+          <button type="button" onClick={() => void handleAssignToUser()}>
+            Attribuer à l&apos;utilisateur
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

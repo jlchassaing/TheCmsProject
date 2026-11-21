@@ -9,10 +9,12 @@ import {
   contentVersions,
   designs,
   fieldDefinitions,
+  groupRoles,
   locations,
   policies,
   roles,
   sections,
+  sites,
   userRoles,
   users,
 } from './schema/index';
@@ -35,14 +37,19 @@ export interface SeedOptions {
 
 /**
  * Initialise de façon strictement idempotente les données systèmes indispensables :
- * - Sections (`standard`, `media`)
- * - Designs systèmes (`default_site`, `admin_design`)
- * - Rôles systèmes (`super_admin`, `editor`) et Super Administrateur initial
- * - ContentTypes de base (`folder`, `site_root`, `article`, `page`, `image`, `file`)
- * - Arbre initial des `Locations` : `/1/` (Racine), `/1/2/` (Sites), `/1/3/` (Médias)
+ * - **3 Sections systèmes** : `content` (Contenu), `users` (Utilisateurs), `media` (Médias)
+ * - **Designs systèmes** : `default_site` (`['core.default']`), `admin_design` (`['core.admin', 'core.default']`)
+ * - **ContentTypes systèmes** : `folder`, `site_root`, `article`, `page`, `image`, `file`, `video`, `user_group`, `user`
+ * - **Rôles systèmes** : `super_admin` (`*:*`), `editor` (droits éditoriaux restreints au sous-arbre `/1/4/` et `/1/3/`)
+ * - **Topologie canonique des 4 nœuds racines** (traduits `fr-FR` et `en-US`) :
+ *   - **Nœud 1** (`/1/`) : `folder` — `Racine` / `Root` (section `content`)
+ *   - **Nœud 2** (`/1/2/`) : `user_group` — `Utilisateurs` / `Users` (section `users`)
+ *   - **Nœud 3** (`/1/3/`) : `folder` — `Médias` / `Media` (section `media`, images/fichiers/vidéos)
+ *   - **Nœud 4** (`/1/4/`) : `site_root` — `Contenu` / `Content` (section `content`, site par défaut)
+ * - **Groupes d'utilisateurs initiaux** sous `/1/2/` : `Administrateurs` (lié au rôle `super_admin` via `group_roles`)
+ *   et `Éditeurs` (lié au rôle `editor`), plus le `Content` `user` du Super Admin placé dans `Administrateurs`.
  *
- * @security Exige un mot de passe Super Admin explicite d'au moins 12 caractères
- *           (aucun mot de passe faible par défaut en dur).
+ * @security Exige un mot de passe Super Admin explicite d'au moins 12 caractères.
  * @param db - Instance Drizzle connectée à PostgreSQL.
  * @param options - Identifiants du Super Administrateur initial.
  */
@@ -51,26 +58,22 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     throw new Error('Le mot de passe Super Admin doit contenir au moins 12 caractères.');
   }
 
-  // 1. Sections de base
+  // 1. Sections systèmes (distinction Contenu / Utilisateurs / Médias)
   await db
     .insert(sections)
     .values([
-      { identifier: 'standard', name: 'Standard' },
+      { identifier: 'content', name: 'Contenu' },
+      { identifier: 'users', name: 'Utilisateurs' },
       { identifier: 'media', name: 'Médias' },
     ])
     .onConflictDoNothing({ target: sections.identifier });
 
-  const [standardSection] = await db
-    .select()
-    .from(sections)
-    .where(eq(sections.identifier, 'standard'))
-    .limit(1);
-  const [mediaSection] = await db
-    .select()
-    .from(sections)
-    .where(eq(sections.identifier, 'media'))
-    .limit(1);
-  if (!standardSection || !mediaSection) {
+  const allSections = await db.select().from(sections);
+  const sectionByIdent = new Map(allSections.map((s) => [s.identifier, s]));
+  const contentSection = sectionByIdent.get('content');
+  const usersSection = sectionByIdent.get('users');
+  const mediaSection = sectionByIdent.get('media');
+  if (!contentSection || !usersSection || !mediaSection) {
     throw new Error('Sections systèmes introuvables après insertion.');
   }
 
@@ -81,9 +84,7 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
       {
         identifier: 'default_site',
         name: { 'fr-FR': 'Design Site par défaut', 'en-US': 'Default Site Design' },
-        description: {
-          'fr-FR': 'Design universel utilisant le thème core.default.',
-        },
+        description: { 'fr-FR': 'Design universel utilisant le thème core.default.' },
         target: 'site',
         themes: ['core.default'],
         tokenOverrides: {},
@@ -92,9 +93,7 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
       {
         identifier: 'admin_design',
         name: { 'fr-FR': 'Design Back-office', 'en-US': 'Admin Design' },
-        description: {
-          'fr-FR': 'Design du Back-office étendant core.default via core.admin.',
-        },
+        description: { 'fr-FR': 'Design du Back-office étendant core.default via core.admin.' },
         target: 'admin',
         themes: ['core.admin', 'core.default'],
         tokenOverrides: {},
@@ -103,20 +102,29 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     ])
     .onConflictDoNothing({ target: designs.identifier });
 
-  // 3. Rôles systèmes & politiques
+  const [defaultSiteDesign] = await db
+    .select()
+    .from(designs)
+    .where(eq(designs.identifier, 'default_site'))
+    .limit(1);
+  if (!defaultSiteDesign) {
+    throw new Error('Design default_site introuvable.');
+  }
+
+  // 3. Rôles systèmes & politiques par module/fonction
   await db
     .insert(roles)
     .values([
       {
         identifier: 'super_admin',
         name: 'Super Administrateur',
-        description: 'Accès intégral à la plateforme, aux sites, aux plugins et aux journaux.',
+        description: 'Accès intégral à tous les modules, fonctions et nœuds de l’arbre.',
         isSystem: true,
       },
       {
         identifier: 'editor',
         name: 'Éditeur',
-        description: 'Création et édition de contenus dans ses sous-arbres autorisés.',
+        description: 'Gestion éditoriale limitée aux branches Contenu (/1/4/) et Médias (/1/3/).',
         isSystem: true,
       },
     ])
@@ -127,8 +135,9 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .from(roles)
     .where(eq(roles.identifier, 'super_admin'))
     .limit(1);
-  if (!superAdminRole) {
-    throw new Error('Rôle super_admin introuvable.');
+  const [editorRole] = await db.select().from(roles).where(eq(roles.identifier, 'editor')).limit(1);
+  if (!superAdminRole || !editorRole) {
+    throw new Error('Rôles systèmes introuvables.');
   }
 
   const existingAdminPolicies = await db
@@ -144,7 +153,46 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     });
   }
 
-  // 4. Super Administrateur initial
+  const existingEditorPolicies = await db
+    .select()
+    .from(policies)
+    .where(eq(policies.roleId, editorRole.id));
+  if (existingEditorPolicies.length === 0) {
+    await db.insert(policies).values([
+      {
+        roleId: editorRole.id,
+        module: 'content',
+        action: '*',
+        limitations: { subtreePaths: ['/1/4/', '/1/3/'] },
+      },
+      {
+        roleId: editorRole.id,
+        module: 'location',
+        action: 'read',
+        limitations: { subtreePaths: ['/1/'] },
+      },
+      {
+        roleId: editorRole.id,
+        module: 'location',
+        action: 'create_child',
+        limitations: { subtreePaths: ['/1/4/', '/1/3/'] },
+      },
+      {
+        roleId: editorRole.id,
+        module: 'media',
+        action: 'upload',
+        limitations: { subtreePaths: ['/1/3/'] },
+      },
+      {
+        roleId: editorRole.id,
+        module: 'content_type',
+        action: 'read',
+        limitations: {},
+      },
+    ]);
+  }
+
+  // 4. Compte Super Administrateur initial
   const normalizedEmail = options.adminEmail.trim().toLowerCase();
   const existingUsers = await db
     .select()
@@ -177,7 +225,7 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .values({ userId: adminUserId, roleId: superAdminRole.id })
     .onConflictDoNothing();
 
-  // 5. ContentTypes de base
+  // 5. ContentTypes de base (incluant `user_group`, `user`, `video`, `image`, `file`, `site_root`)
   await db
     .insert(contentTypes)
     .values([
@@ -190,6 +238,17 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         identifier: 'site_root',
         name: { 'fr-FR': 'Racine de site', 'en-US': 'Site Root' },
         isContainer: true,
+      },
+      {
+        identifier: 'user_group',
+        name: { 'fr-FR': 'Groupe d’utilisateurs', 'en-US': 'User Group' },
+        isContainer: true,
+        allowedChildTypes: ['user_group', 'user'],
+      },
+      {
+        identifier: 'user',
+        name: { 'fr-FR': 'Utilisateur', 'en-US': 'User' },
+        isContainer: false,
       },
       {
         identifier: 'article',
@@ -211,22 +270,24 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         name: { 'fr-FR': 'Fichier', 'en-US': 'File' },
         isContainer: false,
       },
+      {
+        identifier: 'video',
+        name: { 'fr-FR': 'Vidéo', 'en-US': 'Video' },
+        isContainer: false,
+      },
     ])
     .onConflictDoNothing({ target: contentTypes.identifier });
 
-  const [folderType] = await db
-    .select()
-    .from(contentTypes)
-    .where(eq(contentTypes.identifier, 'folder'))
-    .limit(1);
-  const [articleType] = await db
-    .select()
-    .from(contentTypes)
-    .where(eq(contentTypes.identifier, 'article'))
-    .limit(1);
-  if (!folderType || !articleType) {
-    throw new Error('ContentTypes systèmes introuvables.');
-  }
+  const allTypes = await db.select().from(contentTypes);
+  const typeByIdent = new Map(allTypes.map((ct) => [ct.identifier, ct]));
+  const folderType = typeByIdent.get('folder')!;
+  const siteRootType = typeByIdent.get('site_root')!;
+  const userGroupType = typeByIdent.get('user_group')!;
+  const userType = typeByIdent.get('user')!;
+  const articleType = typeByIdent.get('article')!;
+  const imageType = typeByIdent.get('image')!;
+  const fileType = typeByIdent.get('file')!;
+  const videoType = typeByIdent.get('video')!;
 
   await db
     .insert(fieldDefinitions)
@@ -239,6 +300,42 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         position: 0,
         isRequired: true,
         isTranslatable: true,
+      },
+      {
+        contentTypeId: siteRootType.id,
+        identifier: 'name',
+        fieldType: 'core.text',
+        label: { 'fr-FR': 'Nom du site', 'en-US': 'Site Name' },
+        position: 0,
+        isRequired: true,
+        isTranslatable: true,
+      },
+      {
+        contentTypeId: userGroupType.id,
+        identifier: 'name',
+        fieldType: 'core.text',
+        label: { 'fr-FR': 'Nom du groupe', 'en-US': 'Group Name' },
+        position: 0,
+        isRequired: true,
+        isTranslatable: true,
+      },
+      {
+        contentTypeId: userType.id,
+        identifier: 'display_name',
+        fieldType: 'core.text',
+        label: { 'fr-FR': 'Nom affiché', 'en-US': 'Display Name' },
+        position: 0,
+        isRequired: true,
+        isTranslatable: false,
+      },
+      {
+        contentTypeId: userType.id,
+        identifier: 'email',
+        fieldType: 'core.email',
+        label: { 'fr-FR': 'Adresse e-mail', 'en-US': 'Email' },
+        position: 1,
+        isRequired: true,
+        isTranslatable: false,
       },
       {
         contentTypeId: articleType.id,
@@ -268,10 +365,73 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         isTranslatable: true,
         settings: { profile: 'standard' },
       },
+      {
+        contentTypeId: imageType.id,
+        identifier: 'title',
+        fieldType: 'core.text',
+        label: { 'fr-FR': 'Titre', 'en-US': 'Title' },
+        position: 0,
+        isRequired: true,
+        isTranslatable: true,
+      },
+      {
+        contentTypeId: imageType.id,
+        identifier: 'image',
+        fieldType: 'core.image',
+        label: { 'fr-FR': 'Fichier image', 'en-US': 'Image file' },
+        position: 1,
+        isRequired: true,
+        isTranslatable: false,
+      },
+      {
+        contentTypeId: fileType.id,
+        identifier: 'title',
+        fieldType: 'core.text',
+        label: { 'fr-FR': 'Titre', 'en-US': 'Title' },
+        position: 0,
+        isRequired: true,
+        isTranslatable: true,
+      },
+      {
+        contentTypeId: fileType.id,
+        identifier: 'file',
+        fieldType: 'core.file',
+        label: { 'fr-FR': 'Fichier', 'en-US': 'File' },
+        position: 1,
+        isRequired: true,
+        isTranslatable: false,
+      },
+      {
+        contentTypeId: videoType.id,
+        identifier: 'title',
+        fieldType: 'core.text',
+        label: { 'fr-FR': 'Titre', 'en-US': 'Title' },
+        position: 0,
+        isRequired: true,
+        isTranslatable: true,
+      },
+      {
+        contentTypeId: videoType.id,
+        identifier: 'video_file',
+        fieldType: 'core.file',
+        label: { 'fr-FR': 'Fichier vidéo', 'en-US': 'Video file' },
+        position: 1,
+        isRequired: false,
+        isTranslatable: false,
+      },
+      {
+        contentTypeId: videoType.id,
+        identifier: 'external_url',
+        fieldType: 'core.url',
+        label: { 'fr-FR': 'URL vidéo externe', 'en-US': 'External video URL' },
+        position: 2,
+        isRequired: false,
+        isTranslatable: false,
+      },
     ])
     .onConflictDoNothing();
 
-  // 6. Arbre initial des Locations (idempotent : vérifie si la racine existe déjà)
+  // 6. Topologie canonique des 4 nœuds racines (1=Racine/Root, 2=Utilisateurs/Users, 3=Médias/Media, 4=Contenu/Content)
   const [existingRoot] = await db
     .select()
     .from(locations)
@@ -279,23 +439,27 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .limit(1);
 
   if (!existingRoot) {
-    const createFolderNode = async (
-      name: string,
-      sectionId: string,
-      parent: { id: bigint; pathString: string; depth: number } | null,
-    ): Promise<{ id: bigint; pathString: string; depth: number }> => {
+    const createSeedNode = async (params: {
+      readonly contentTypeId: string;
+      readonly sectionId: string;
+      readonly nameFr: string;
+      readonly nameEn: string;
+      readonly fieldsFr: Record<string, unknown>;
+      readonly fieldsEn: Record<string, unknown>;
+      readonly parent: { id: bigint; pathString: string; depth: number } | null;
+    }): Promise<{ id: bigint; contentId: string; pathString: string; depth: number }> => {
       const [content] = await db
         .insert(contents)
         .values({
-          contentTypeId: folderType.id,
-          sectionId,
+          contentTypeId: params.contentTypeId,
+          sectionId: params.sectionId,
           ownerId: adminUserId,
           status: 'PUBLISHED',
           publishedAt: new Date(),
         })
         .returning();
       if (!content) {
-        throw new Error(`Échec création contenu système ${name}.`);
+        throw new Error(`Échec création contenu système ${params.nameFr}.`);
       }
 
       const [version] = await db
@@ -310,42 +474,150 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         })
         .returning();
       if (!version) {
-        throw new Error(`Échec création version système ${name}.`);
+        throw new Error(`Échec création version système ${params.nameFr}.`);
       }
 
-      await db.insert(contentTranslations).values({
-        contentVersionId: version.id,
-        languageCode: 'fr-FR',
-        name,
-        fields: { name },
-      });
+      await db.insert(contentTranslations).values([
+        {
+          contentVersionId: version.id,
+          languageCode: 'fr-FR',
+          name: params.nameFr,
+          fields: params.fieldsFr,
+        },
+        {
+          contentVersionId: version.id,
+          languageCode: 'en-US',
+          name: params.nameEn,
+          fields: params.fieldsEn,
+        },
+      ]);
 
-      const depth = parent ? parent.depth + 1 : 0;
+      const depth = params.parent ? params.parent.depth + 1 : 0;
       const [loc] = await db
         .insert(locations)
         .values({
-          parentId: parent ? parent.id : null,
+          parentId: params.parent ? params.parent.id : null,
           contentId: content.id,
           pathString: '/pending/',
           depth,
         })
         .returning();
       if (!loc) {
-        throw new Error(`Échec création location système ${name}.`);
+        throw new Error(`Échec création location système ${params.nameFr}.`);
       }
 
-      const pathString = parent
-        ? `${parent.pathString}${loc.id.toString()}/`
+      const pathString = params.parent
+        ? `${params.parent.pathString}${loc.id.toString()}/`
         : `/${loc.id.toString()}/`;
       await db.update(locations).set({ pathString }).where(eq(locations.id, loc.id));
       await db.update(contents).set({ mainLocationId: loc.id }).where(eq(contents.id, content.id));
 
-      return { id: loc.id, pathString, depth };
+      return { id: loc.id, contentId: content.id, pathString, depth };
     };
 
-    const rootNode = await createFolderNode('Racine', standardSection.id, null);
-    await createFolderNode('Sites', standardSection.id, rootNode);
-    await createFolderNode('Médias', mediaSection.id, rootNode);
+    // Nœud 1 (/1/) : Racine / Root (folder, section content)
+    const rootNode = await createSeedNode({
+      contentTypeId: folderType.id,
+      sectionId: contentSection.id,
+      nameFr: 'Racine',
+      nameEn: 'Root',
+      fieldsFr: { name: 'Racine' },
+      fieldsEn: { name: 'Root' },
+      parent: null,
+    });
+
+    // Nœud 2 (/1/2/) : Utilisateurs / Users (user_group, section users)
+    const usersRootNode = await createSeedNode({
+      contentTypeId: userGroupType.id,
+      sectionId: usersSection.id,
+      nameFr: 'Utilisateurs',
+      nameEn: 'Users',
+      fieldsFr: { name: 'Utilisateurs' },
+      fieldsEn: { name: 'Users' },
+      parent: rootNode,
+    });
+
+    // Nœud 3 (/1/3/) : Médias / Media (folder, section media)
+    await createSeedNode({
+      contentTypeId: folderType.id,
+      sectionId: mediaSection.id,
+      nameFr: 'Médias',
+      nameEn: 'Media',
+      fieldsFr: { name: 'Médias' },
+      fieldsEn: { name: 'Media' },
+      parent: rootNode,
+    });
+
+    // Nœud 4 (/1/4/) : Contenu / Content (site_root, section content)
+    const contentRootNode = await createSeedNode({
+      contentTypeId: siteRootType.id,
+      sectionId: contentSection.id,
+      nameFr: 'Contenu',
+      nameEn: 'Content',
+      fieldsFr: { name: 'Contenu' },
+      fieldsEn: { name: 'Content' },
+      parent: rootNode,
+    });
+
+    // Groupes d'utilisateurs initiaux sous /1/2/
+    const adminsGroupNode = await createSeedNode({
+      contentTypeId: userGroupType.id,
+      sectionId: usersSection.id,
+      nameFr: 'Administrateurs',
+      nameEn: 'Administrators',
+      fieldsFr: { name: 'Administrateurs' },
+      fieldsEn: { name: 'Administrators' },
+      parent: usersRootNode,
+    });
+
+    const editorsGroupNode = await createSeedNode({
+      contentTypeId: userGroupType.id,
+      sectionId: usersSection.id,
+      nameFr: 'Éditeurs',
+      nameEn: 'Editors',
+      fieldsFr: { name: 'Éditeurs' },
+      fieldsEn: { name: 'Editors' },
+      parent: usersRootNode,
+    });
+
+    // Associer les rôles aux groupes d'utilisateurs (`group_roles`)
+    await db
+      .insert(groupRoles)
+      .values([
+        { groupContentId: adminsGroupNode.contentId, roleId: superAdminRole.id },
+        { groupContentId: editorsGroupNode.contentId, roleId: editorRole.id },
+      ])
+      .onConflictDoNothing();
+
+    // Contenu `user` du Super Administrateur dans le groupe `Administrateurs`
+    const adminUserNode = await createSeedNode({
+      contentTypeId: userType.id,
+      sectionId: usersSection.id,
+      nameFr: 'Super Administrateur',
+      nameEn: 'Super Administrator',
+      fieldsFr: { display_name: 'Super Administrateur', email: normalizedEmail },
+      fieldsEn: { display_name: 'Super Administrator', email: normalizedEmail },
+      parent: adminsGroupNode,
+    });
+
+    await db
+      .update(users)
+      .set({ contentId: adminUserNode.contentId })
+      .where(eq(users.id, adminUserId));
+
+    // Site par défaut pointant sur le nœud 4 (`site_root`) + design `default_site`
+    await db
+      .insert(sites)
+      .values({
+        identifier: 'default',
+        name: 'Site principal',
+        rootLocationId: contentRootNode.id,
+        designId: defaultSiteDesign.id,
+        hostnames: ['localhost', '127.0.0.1'],
+        defaultLanguage: 'fr-FR',
+        enabledLanguages: ['fr-FR', 'en-US'],
+      })
+      .onConflictDoNothing({ target: sites.identifier });
   }
 }
 

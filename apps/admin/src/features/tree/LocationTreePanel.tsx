@@ -61,7 +61,10 @@ function LocationTreeNode({
             fontSize: '0.875rem',
           }}
         >
-          <code>{location.pathString}</code>
+          <span>{location.contentName ?? location.pathString}</span>{' '}
+          <small style={{ color: 'var(--cms-color-muted)' }}>
+            ({location.contentTypeIdentifier ?? 'node'} · <code>{location.pathString}</code>)
+          </small>
           {location.hidden ? ' [masqué]' : ''}
           {!location.isMain ? ' [secondaire]' : ''}
         </button>
@@ -241,7 +244,10 @@ export function LocationWorkspacePanel({
         <SlotRenderer
           slotKey="ui.breadcrumb"
           slotProps={{
-            items: breadcrumbsQuery.data.map((b) => ({ id: b.publicId, label: b.pathString })),
+            items: breadcrumbsQuery.data.map((b) => ({
+              id: b.publicId,
+              label: b.contentName ?? b.pathString,
+            })),
           }}
         />
       ) : null}

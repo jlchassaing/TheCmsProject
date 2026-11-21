@@ -212,6 +212,42 @@ export class AdminApiClient {
     await this.request(`/api/v1/admin/locations/${locationPublicId}`, { method: 'DELETE' });
   }
 
+  public async listPermissionModules(): Promise<
+    readonly {
+      module: string;
+      label: string;
+      functions: readonly { id: string; label: string; supportedLimitations: readonly string[] }[];
+    }[]
+  > {
+    return this.request('/api/v1/admin/modules');
+  }
+
+  public async listUserGroups(): Promise<
+    readonly {
+      contentId: string;
+      locationPublicId: string;
+      pathString: string;
+      name: string;
+      roles: readonly { id: string; identifier: string; name: string }[];
+    }[]
+  > {
+    return this.request('/api/v1/admin/user-groups');
+  }
+
+  public async assignRoleToUser(roleId: string, userId: string): Promise<void> {
+    await this.request(`/api/v1/admin/roles/${roleId}/assign-user`, {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
+    });
+  }
+
+  public async assignRoleToGroup(roleId: string, groupContentId: string): Promise<void> {
+    await this.request(`/api/v1/admin/roles/${roleId}/assign-group`, {
+      method: 'POST',
+      body: JSON.stringify({ groupContentId }),
+    });
+  }
+
   public async listRoles(): Promise<
     readonly {
       id: string;

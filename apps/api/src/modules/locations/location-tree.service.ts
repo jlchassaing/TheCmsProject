@@ -790,12 +790,20 @@ export class LocationTreeService {
 
     const ids = parsePathIds(target.location.pathString);
     const rows = await this.db
-      .select({ location: locations, mainLocationId: contents.mainLocationId })
+      .select({
+        location: locations,
+        mainLocationId: contents.mainLocationId,
+        contentTypeIdentifier: contentTypes.identifier,
+      })
       .from(locations)
       .innerJoin(contents, eq(locations.contentId, contents.id))
+      .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
       .where(inArray(locations.id, ids))
       .orderBy(asc(locations.depth));
 
+    const namesByContentId = await this.loadPreferredContentNames(
+      rows.map((r) => r.location.contentId),
+    );
     const publicIdById = new Map(rows.map((r) => [r.location.id, r.location.publicId]));
 
     return rows.map((row) => ({
@@ -812,6 +820,10 @@ export class LocationTreeService {
       hidden: row.location.hidden,
       invisible: row.location.invisible,
       isMain: row.mainLocationId === row.location.id,
+      ...(namesByContentId.has(row.location.contentId)
+        ? { contentName: namesByContentId.get(row.location.contentId)! }
+        : {}),
+      contentTypeIdentifier: row.contentTypeIdentifier,
     }));
   }
 
@@ -841,6 +853,7 @@ export class LocationTreeService {
       },
     });
 
+    const namesByContentId = await this.loadPreferredContentNames([row.content.id]);
     return {
       publicId: row.location.publicId,
       parentPublicId: null,
@@ -853,6 +866,10 @@ export class LocationTreeService {
       hidden: row.location.hidden,
       invisible: row.location.invisible,
       isMain: row.content.mainLocationId === row.location.id,
+      ...(namesByContentId.has(row.content.id)
+        ? { contentName: namesByContentId.get(row.content.id)! }
+        : {}),
+      contentTypeIdentifier: row.contentType.identifier,
     };
   }
 
@@ -979,13 +996,22 @@ export class LocationTreeService {
       parent.location.sortOrder === 'DESC' ? desc(locations.priority) : asc(locations.priority);
 
     const rows = await this.db
-      .select({ location: locations, mainLocationId: contents.mainLocationId })
+      .select({
+        location: locations,
+        mainLocationId: contents.mainLocationId,
+        contentTypeIdentifier: contentTypes.identifier,
+      })
       .from(locations)
       .innerJoin(contents, eq(locations.contentId, contents.id))
+      .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
       .where(eq(locations.parentId, parent.location.id))
       .orderBy(orderExpr, asc(locations.id))
       .limit(limit)
       .offset(offset);
+
+    const namesByContentId = await this.loadPreferredContentNames(
+      rows.map((r) => r.location.contentId),
+    );
 
     return rows.map((row) => ({
       publicId: row.location.publicId,
@@ -999,6 +1025,41 @@ export class LocationTreeService {
       hidden: row.location.hidden,
       invisible: row.location.invisible,
       isMain: row.mainLocationId === row.location.id,
+      ...(namesByContentId.has(row.location.contentId)
+        ? { contentName: namesByContentId.get(row.location.contentId)! }
+        : {}),
+      contentTypeIdentifier: row.contentTypeIdentifier,
     }));
+  }
+
+  /**
+   * Charge le nom traduit préféré (`fr-FR` par défaut, sinon première langue disponible)
+   * pour un lot de `contentIds` afin d'enrichir l'affichage de l'arbre.
+   */
+  private async loadPreferredContentNames(
+    contentIds: readonly string[],
+    preferredLanguage = 'fr-FR',
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    if (contentIds.length === 0) {
+      return map;
+    }
+
+    const rows = await this.db
+      .select({
+        contentId: contentVersions.contentId,
+        languageCode: contentTranslations.languageCode,
+        name: contentTranslations.name,
+      })
+      .from(contentVersions)
+      .innerJoin(contentTranslations, eq(contentTranslations.contentVersionId, contentVersions.id))
+      .where(inArray(contentVersions.contentId, [...new Set(contentIds)]));
+
+    for (const row of rows) {
+      if (!map.has(row.contentId) || row.languageCode === preferredLanguage) {
+        map.set(row.contentId, row.name);
+      }
+    }
+    return map;
   }
 }

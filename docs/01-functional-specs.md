@@ -53,9 +53,16 @@ Il est composé de **`FieldDefinitions`** ordonnées et regroupées par onglets/
 
 ### 3.3 `Location` (Arbre de nœuds)
 
-Une **`Location`** représente un **emplacement dans l'arbre unique du CMS** :
+Une **`Location`** représente un **emplacement dans l'arbre unique du CMS**.
+L'initialisation système crée par défaut **4 nœuds racines canoniques** (traduits `fr-FR` et `en-US`) adossés à **3 sections systèmes** (`content`, `users`, `media`) :
 
-- Un nœud racine système (`depth = 0`, `path = /1/`) contient les racines fonctionnelles (ex. Sites, Médiathèque, Contenus partagés).
+| Nœud (`Location`) | Chemin  | `ContentType` | Nom `fr-FR` / `en-US`        | Section   | Rôle                                                                                                                                                                                  |
+| :---------------- | :------ | :------------ | :--------------------------- | :-------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Nœud 1**        | `/1/`   | `folder`      | **Racine** / **Root**        | `content` | Racine technique unique de l'arbre (`depth = 0`).                                                                                                                                     |
+| **Nœud 2**        | `/1/2/` | `user_group`  | **Utilisateurs** / **Users** | `users`   | Racine des **Groupes d'utilisateurs** (`user_group`) et **Utilisateurs** (`user`). Permet d'associer des rôles aux groupes (hérités par les membres) ou directement aux utilisateurs. |
+| **Nœud 3**        | `/1/3/` | `folder`      | **Médias** / **Media**       | `media`   | Racine de la **Médiathèque** : permet de créer dossiers et contenus médias (`image`, `file`, `video`).                                                                                |
+| **Nœud 4**        | `/1/4/` | `site_root`   | **Contenu** / **Content**    | `content` | Racine éditoriale par défaut du site principal (liée au `Site` par défaut et au design `default_site`).                                                                               |
+
 - Chaque `Location` référence :
   - un `parentId` (sauf la racine),
   - un `contentId` (le contenu affiché à cet emplacement),
