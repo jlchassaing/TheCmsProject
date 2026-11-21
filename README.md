@@ -17,7 +17,7 @@ Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stric
 ```bash
 cp .env.example .env
 pnpm install
-pnpm dev:infra   # Démarre PostgreSQL 16, Redis 7 et MinIO (S3 local, bucket privé) sur 127.0.0.1
+pnpm dev:infra   # Démarre PostgreSQL 16, Redis 7 et RustFS (stockage S3 local) sur 127.0.0.1
 
 # Charger .env puis exécuter les migrations SQL et le seed idempotent (racine /1/, Sites, Médias, Super Admin)
 set -a && source .env && set +a

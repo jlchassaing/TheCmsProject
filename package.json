@@ -10,7 +10,7 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "dev:infra": "docker compose up -d postgres redis minio minio-init",
+    "dev:infra": "docker compose up -d postgres redis rustfs",
     "dev:infra:down": "docker compose down",
     "dev:api": "pnpm --filter @cms/api dev",
     "dev:admin": "pnpm --filter @cms/admin dev",
