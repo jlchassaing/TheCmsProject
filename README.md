@@ -63,7 +63,22 @@ pnpm build          # Build de production API, Admin et Web
 
 ---
 
-## Documentation
+## Documentation (Portail VitePress & GitHub Pages)
+
+La documentation complète est publiée automatiquement sur **GitHub Pages** via [`.github/workflows/docs.yml`](./.github/workflows/docs.yml) (`pnpm docs:dev` en local, `pnpm docs:build` pour le build statique).
+
+### Guides d'installation, de prise en main et d'utilisation
+
+| Guide                                                                          | Contenu                                                                                                                            |
+| :----------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| [Installation & Prérequis](./docs/guide/installation.md)                       | Prérequis, `.env`, Docker Compose (PostgreSQL/Redis/RustFS), migrations, seed et lancement des 3 apps.                             |
+| [Prise en main rapide (10 min)](./docs/guide/getting-started.md)               | Parcours guidé : site public, connexion Admin, création/publication d'un article, changement de Design, 2FA.                       |
+| [Guide Back-office Admin](./docs/guide/user-guide.md)                          | Arbre Content/Location, Conteneurs/Feuilles, Versioning/Workflow/i18n/301, Médiathèque, Sites/Designs, RGAA AA & Dark Mode.        |
+| [Droits, Groupes & Utilisateur Anonyme](./docs/guide/permissions-and-users.md) | Modules/fonctions RBAC+ABAC, héritage par groupes sous `/1/2/` et accès public sans session (`site:login`).                        |
+| [Guide Développeur](./docs/guide/developer-guide.md)                           | Créer un plugin (`@cms/plugin-sdk`), un thème enfant (`@cms/theme-engine`), consommer la Delivery API et publier sur GitHub Pages. |
+| [Dépannage & FAQ](./docs/guide/troubleshooting.md)                             | Solutions rapides aux erreurs courantes (ports, CORS, Docker, Next.js, GitHub Pages).                                              |
+
+### Documentation d'architecture & sécurité
 
 | Document                                                                            | Contenu                                                                                                                                                               |
 | :---------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,6 +91,7 @@ pnpm build          # Build de production API, Admin et Web
 | [07 — Backlog Produit & Technique](./docs/07-backlog.md)                            | Découpage complet par jalons (M0 à M5) synchronisé avec les Issues GitHub et le Project #3.                                                                           |
 | [08 — Designs & Thèmes Hiérarchiques](./docs/08-design-and-themes.md)               | Moteur `@cms/theme-engine`, thème universel `core.default`, thème Back-office `core.admin`, résolution hiérarchique par `Design` et sécurité anti-CSS-injection/SSTI. |
 | [09 — FieldTypes & Texte Riche (CKEditor 5)](./docs/09-field-types-and-richtext.md) | Catalogue complet des types de champs, CKEditor 5 extensible (boutons, tableaux, profils) et validateur HTML serveur liste blanche.                                   |
+| [10 — Déploiement & Durcissement Production](./docs/10-deployment-hardening.md)     | Reverse proxy TLS, rotation des secrets, sauvegardes PITR, observabilité, benchmark 50 000 nœuds (`< 0,1 ms`) et checklist OWASP ASVS.                                |
 
 ### Architecture Decision Records (ADRs)
 

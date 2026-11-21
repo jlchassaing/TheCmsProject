@@ -15,6 +15,9 @@
     "dev:api": "pnpm --filter @cms/api dev",
     "dev:admin": "pnpm --filter @cms/admin dev",
     "dev:web": "pnpm --filter @cms/web dev",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint .",
@@ -34,6 +37,7 @@
     "prettier": "^3.5.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.26.1",
+    "vitepress": "^1.6.4",
     "vitest": "^5.1.1"
   }
 }

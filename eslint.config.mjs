@@ -21,6 +21,8 @@ export default tseslint.config(
       '**/.next/**',
       '**/next-env.d.ts',
       '**/coverage/**',
+      'docs/.vitepress/cache/**',
+      'docs/.vitepress/dist/**',
       '**/node_modules/**',
     ],
   },

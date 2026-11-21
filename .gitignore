@@ -9,6 +9,8 @@ build/
 .next/
 out/
 coverage/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
 *.tsbuildinfo
 apps/web/next-env.d.ts
 

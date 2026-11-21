@@ -3,5 +3,7 @@ dist/
 build/
 .next/
 coverage/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
 pnpm-lock.yaml
 apps/web/next-env.d.ts
