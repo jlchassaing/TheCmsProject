@@ -828,6 +828,74 @@ export class LocationTreeService {
   }
 
   /**
+   * Retourne les 3 nœuds racines fonctionnels par zone Back-office :
+   * - `content` (`/1/4/` — section `content`, `site_root`)
+   * - `media` (`/1/3/` — section `media`)
+   * - `users` (`/1/2/` — section `users`)
+   *
+   * @security Filtre chaque racine via `pdp.can(actor, location:read)` : une branche
+   *           hors périmètre RBAC/ABAC retourne `null` sans exposer son existence.
+   */
+  public async getSectionRoots(actor: AuthenticatedActor): Promise<{
+    readonly content: LocationDto | null;
+    readonly media: LocationDto | null;
+    readonly users: LocationDto | null;
+  }> {
+    const canonicalPaths = ['/1/4/', '/1/3/', '/1/2/'];
+    const rows = await this.db
+      .select({ location: locations, content: contents, contentType: contentTypes })
+      .from(locations)
+      .innerJoin(contents, eq(locations.contentId, contents.id))
+      .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
+      .where(inArray(locations.pathString, canonicalPaths));
+
+    const namesByContentId = await this.loadPreferredContentNames(rows.map((r) => r.content.id));
+
+    const toAllowedDto = (path: string): LocationDto | null => {
+      const row = rows.find((r) => r.location.pathString === path);
+      if (!row) {
+        return null;
+      }
+      const allowed = this.pdp.can(actor, {
+        module: 'location',
+        action: 'read',
+        resource: {
+          locationPath: row.location.pathString,
+          contentType: row.contentType.identifier,
+          sectionId: row.content.sectionId,
+          ownerId: row.content.ownerId,
+        },
+      });
+      if (!allowed) {
+        return null;
+      }
+      return {
+        publicId: row.location.publicId,
+        parentPublicId: null,
+        contentId: row.content.id,
+        pathString: row.location.pathString,
+        depth: row.location.depth,
+        priority: row.location.priority,
+        sortField: row.location.sortField as LocationSortField,
+        sortOrder: row.location.sortOrder as SortOrder,
+        hidden: row.location.hidden,
+        invisible: row.location.invisible,
+        isMain: row.content.mainLocationId === row.location.id,
+        ...(namesByContentId.has(row.content.id)
+          ? { contentName: namesByContentId.get(row.content.id)! }
+          : {}),
+        contentTypeIdentifier: row.contentType.identifier,
+      };
+    };
+
+    return {
+      content: toAllowedDto('/1/4/'),
+      media: toAllowedDto('/1/3/'),
+      users: toAllowedDto('/1/2/'),
+    };
+  }
+
+  /**
    * Retourne la `Location` racine de l'arbre (`/1/`) pour initialiser l'explorateur Admin.
    */
   public async getRootLocation(actor: AuthenticatedActor): Promise<LocationDto> {

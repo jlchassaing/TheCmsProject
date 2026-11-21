@@ -347,6 +347,21 @@ export async function registerAdminRoutes(
   );
 
   app.get(
+    '/locations/section-roots',
+    {
+      schema: {
+        tags: ['Contents & Locations'],
+        summary:
+          'Retourne les racines autorisées des zones Contenus (/1/4/), Médias (/1/3/) et Utilisateurs (/1/2/)',
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      return locationTreeService.getSectionRoots(actor);
+    },
+  );
+
+  app.get(
     '/locations/root',
     { schema: { tags: ['Contents & Locations'], summary: 'Retourne la Location racine (/1/)' } },
     async (request) => {

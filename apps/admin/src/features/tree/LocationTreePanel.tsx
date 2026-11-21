@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import type { LocationDto } from '@cms/shared-types';
 import { ContentRenderer, SlotRenderer } from '@cms/theme-engine';
 import { adminApi, ApiProblemError } from '../../api/client';
@@ -8,17 +8,49 @@ import {
   type FieldTypeUiRegistry,
 } from '../../plugin-registry/field-ui-registry';
 
-/** Nœud récursif lazy-loaded dans la barre latérale de l'arbre de `Locations`. */
+/** Zone arborescente affichée dans le Back-office (`content` par défaut, `media` ou `users`). */
+export type TreeSectionKey = 'content' | 'media' | 'users';
+
+const SECTION_META: Readonly<
+  Record<
+    TreeSectionKey,
+    {
+      readonly title: string;
+      readonly defaultContentType: string;
+      readonly sectionIdentifier: string;
+    }
+  >
+> = {
+  content: {
+    title: 'Contenus (Section content)',
+    defaultContentType: 'article',
+    sectionIdentifier: 'content',
+  },
+  media: {
+    title: 'Médiathèque (Section media)',
+    defaultContentType: 'image',
+    sectionIdentifier: 'media',
+  },
+  users: {
+    title: 'Utilisateurs & Groupes (Section users)',
+    defaultContentType: 'user_group',
+    sectionIdentifier: 'users',
+  },
+};
+
+/** Nœud récursif lazy-loaded dans la barre latérale de la zone active. */
 function LocationTreeNode({
   location,
+  rootDepth,
   selectedId,
   onSelect,
 }: {
   readonly location: LocationDto;
+  readonly rootDepth: number;
   readonly selectedId: string | null;
   readonly onSelect: (loc: LocationDto) => void;
 }): ReactElement {
-  const [expanded, setExpanded] = useState(location.depth === 0);
+  const [expanded, setExpanded] = useState(location.depth === rootDepth);
 
   const childrenQuery = useQuery({
     queryKey: ['location-children', location.publicId],
@@ -27,9 +59,10 @@ function LocationTreeNode({
   });
 
   const isSelected = selectedId === location.publicId;
+  const relativeIndent = Math.max(0, location.depth - rootDepth);
 
   return (
-    <div style={{ marginLeft: location.depth > 0 ? '0.85rem' : 0 }}>
+    <div style={{ marginLeft: relativeIndent > 0 ? '0.85rem' : 0 }}>
       <div
         style={{
           display: 'flex',
@@ -63,7 +96,7 @@ function LocationTreeNode({
         >
           <span>{location.contentName ?? location.pathString}</span>{' '}
           <small style={{ color: 'var(--cms-color-muted)' }}>
-            ({location.contentTypeIdentifier ?? 'node'} · <code>{location.pathString}</code>)
+            ({location.contentTypeIdentifier ?? 'node'})
           </small>
           {location.hidden ? ' [masqué]' : ''}
           {!location.isMain ? ' [secondaire]' : ''}
@@ -74,6 +107,7 @@ function LocationTreeNode({
             <LocationTreeNode
               key={child.publicId}
               location={child}
+              rootDepth={rootDepth}
               selectedId={selectedId}
               onSelect={onSelect}
             />
@@ -83,34 +117,44 @@ function LocationTreeNode({
   );
 }
 
-/** Barre latérale de l'explorateur d'arbre (`Locations`). */
+/**
+ * Barre latérale affichant l'arbre de contenus de la section active (`content` par défaut,
+ * ou `media` / `users` lorsqu'on clique sur l'entrée correspondante du menu).
+ */
 export function LocationTreeSidebar({
+  sectionKey,
+  rootLocation,
+  loading,
   selectedLocation,
   onSelectLocation,
 }: {
+  readonly sectionKey: TreeSectionKey;
+  readonly rootLocation: LocationDto | null;
+  readonly loading: boolean;
   readonly selectedLocation: LocationDto | null;
   readonly onSelectLocation: (loc: LocationDto) => void;
 }): ReactElement {
-  const rootQuery = useQuery({
-    queryKey: ['location-root'],
-    queryFn: () => adminApi.getRootLocation(),
-  });
+  const meta = SECTION_META[sectionKey];
 
-  if (rootQuery.isLoading) {
-    return <div>Chargement de l&apos;arbre…</div>;
+  if (loading) {
+    return <div>Chargement de l&apos;arborescence…</div>;
   }
-  if (rootQuery.error || !rootQuery.data) {
+  if (!rootLocation) {
     return (
-      <div style={{ color: 'var(--cms-color-danger)' }}>Impossible de charger la racine /1/.</div>
+      <div style={{ color: 'var(--cms-color-muted)', fontSize: '0.875rem' }}>
+        Aucun accès ou racine indisponible pour {meta.title}.
+      </div>
     );
   }
 
   return (
     <div>
-      <h2 style={{ marginTop: 0, fontSize: '0.95rem' }}>Arbre de Locations</h2>
+      <h2 style={{ marginTop: 0, fontSize: '0.95rem' }}>{meta.title}</h2>
       <LocationTreeNode
-        location={rootQuery.data}
-        selectedId={selectedLocation?.publicId ?? rootQuery.data.publicId}
+        key={rootLocation.publicId}
+        location={rootLocation}
+        rootDepth={rootLocation.depth}
+        selectedId={selectedLocation?.publicId ?? rootLocation.publicId}
         onSelect={onSelectLocation}
       />
     </div>
@@ -118,28 +162,36 @@ export function LocationTreeSidebar({
 }
 
 /**
- * Panneau principal d'inspection d'une `Location` : fil d'Ariane, aperçu thématisé
- * via `<ContentRenderer />`, gestion multi-locations, déplacement, visibilité et création d'enfant.
+ * Panneau principal d'inspection d'une `Location` de la section active (`content`, `media` ou `users`) :
+ * fil d'Ariane, aperçu thématisé `<ContentRenderer />`, gestion multi-locations, déplacement,
+ * visibilité et création d'un contenu enfant dans la section correspondante.
  */
 export function LocationWorkspacePanel({
+  sectionKey,
+  rootLocation,
   selectedLocation,
   fieldUiRegistry,
 }: {
+  readonly sectionKey: TreeSectionKey;
+  readonly rootLocation: LocationDto | null;
   readonly selectedLocation: LocationDto | null;
   readonly fieldUiRegistry: FieldTypeUiRegistry;
 }): ReactElement {
   const queryClient = useQueryClient();
+  const meta = SECTION_META[sectionKey];
   const [feedback, setFeedback] = useState<string | null>(null);
   const [targetParentId, setTargetParentId] = useState('');
-  const [newContentType, setNewContentType] = useState('article');
+  const [newContentType, setNewContentType] = useState(meta.defaultContentType);
   const [newName, setNewName] = useState('');
   const [newFields, setNewFields] = useState<Record<string, unknown>>({});
 
-  const rootQuery = useQuery({
-    queryKey: ['location-root'],
-    queryFn: () => adminApi.getRootLocation(),
-  });
-  const activeLocation = selectedLocation ?? rootQuery.data ?? null;
+  useEffect(() => {
+    setNewContentType(meta.defaultContentType);
+    setNewFields({});
+    setFeedback(null);
+  }, [meta.defaultContentType, sectionKey]);
+
+  const activeLocation = selectedLocation ?? rootLocation;
 
   const breadcrumbsQuery = useQuery({
     queryKey: ['location-breadcrumbs', activeLocation?.publicId],
@@ -164,7 +216,7 @@ export function LocationWorkspacePanel({
   });
 
   if (!activeLocation) {
-    return <p>Sélectionnez une Location dans l&apos;arbre.</p>;
+    return <p>Aucune Location accessible dans la zone {meta.title}.</p>;
   }
 
   const selectedTypeDef = contentTypesQuery.data?.find((ct) => ct.identifier === newContentType);
@@ -173,13 +225,16 @@ export function LocationWorkspacePanel({
     await queryClient.invalidateQueries({ queryKey: ['location-children'] });
     await queryClient.invalidateQueries({ queryKey: ['content-details'] });
     await queryClient.invalidateQueries({ queryKey: ['location-breadcrumbs'] });
+    await queryClient.invalidateQueries({ queryKey: ['user-groups'] });
   };
 
   const handleCreateChild = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setFeedback(null);
-    const defaultSection = sectionsQuery.data?.[0];
-    if (!defaultSection) {
+    const matchingSection =
+      sectionsQuery.data?.find((s) => s.identifier === meta.sectionIdentifier) ??
+      sectionsQuery.data?.[0];
+    if (!matchingSection) {
       setFeedback('Aucune section disponible.');
       return;
     }
@@ -187,7 +242,7 @@ export function LocationWorkspacePanel({
       await adminApi.createContent({
         parentPublicId: activeLocation.publicId,
         contentTypeIdentifier: newContentType,
-        sectionId: defaultSection.id,
+        sectionId: matchingSection.id,
         languageCode: 'fr-FR',
         name: newName,
         fields: newFields,
@@ -332,7 +387,10 @@ export function LocationWorkspacePanel({
           gap: '1rem',
         }}
       >
-        <h3 style={{ margin: 0 }}>Créer un contenu enfant sous {activeLocation.pathString}</h3>
+        <h3 style={{ margin: 0 }}>
+          Créer un élément sous {activeLocation.contentName ?? activeLocation.pathString} (section{' '}
+          <code>{meta.sectionIdentifier}</code>)
+        </h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
           <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.875rem' }}>

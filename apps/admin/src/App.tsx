@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import type { DesignConfigDto, LocationDto } from '@cms/shared-types';
 import { coreAdminTheme } from '@cms/theme-admin';
@@ -8,7 +8,11 @@ import { adminApi, type AdminSessionUser } from './api/client';
 import { LoginScreen, MfaSecurityPanel } from './features/auth/AuthScreens';
 import { ContentTypesPanel } from './features/content-types/ContentTypesPanel';
 import { AuditLogsPanel, RbacPanel } from './features/rbac/RbacAndAuditPanels';
-import { LocationTreeSidebar, LocationWorkspacePanel } from './features/tree/LocationTreePanel';
+import {
+  LocationTreeSidebar,
+  LocationWorkspacePanel,
+  type TreeSectionKey,
+} from './features/tree/LocationTreePanel';
 import { createDefaultFieldTypeUiRegistry } from './plugin-registry/field-ui-registry';
 
 const queryClient = new QueryClient({
@@ -28,17 +32,99 @@ const ADMIN_DESIGN: DesignConfigDto = {
   tokenOverrides: {},
 };
 
+/** Vérifie si l'onglet actif correspond à l'une des trois zones d'arbre (`content`, `media`, `users`). */
+function isTreeSection(nav: string): nav is TreeSectionKey {
+  return nav === 'content' || nav === 'media' || nav === 'users';
+}
+
 /**
- * Application racine du Back-office Admin (`@cms/admin`, jalon M2).
- *
- * Utilise `@cms/theme-engine` (`core.admin` -> `core.default`) pour l'ensemble de son
- * shell et de ses aperçus de contenus, et `@cms/richtext-ckeditor/react` pour les champs riches.
+ * Shell connecté du Back-office : affiche par défaut la section `content` (`/1/4/`),
+ * et bascule l'arbre latéral sur `media` (`/1/3/`) ou `users` (`/1/2/`) depuis le menu supérieur.
+ */
+function AuthenticatedAdminShell({
+  user,
+  onUpdateUser,
+  onLogout,
+}: {
+  readonly user: AdminSessionUser;
+  readonly onUpdateUser: (next: AdminSessionUser) => void;
+  readonly onLogout: () => Promise<void>;
+}): ReactElement {
+  const [activeNav, setActiveNav] = useState<string>('content');
+  const [activeTreeSection, setActiveTreeSection] = useState<TreeSectionKey>('content');
+  const [selectedBySection, setSelectedBySection] = useState<
+    Partial<Record<TreeSectionKey, LocationDto>>
+  >({});
+
+  const fieldUiRegistry = useMemo(() => createDefaultFieldTypeUiRegistry(), []);
+
+  const sectionRootsQuery = useQuery({
+    queryKey: ['section-roots'],
+    queryFn: () => adminApi.getSectionRoots(),
+  });
+
+  const currentRoot = sectionRootsQuery.data?.[activeTreeSection] ?? null;
+  const currentSelected = selectedBySection[activeTreeSection] ?? null;
+
+  const handleNavigate = (navId: string): void => {
+    setActiveNav(navId);
+    if (isTreeSection(navId)) {
+      setActiveTreeSection(navId);
+    }
+  };
+
+  return (
+    <SlotRenderer
+      slotKey="layout.admin.shell"
+      slotProps={{
+        title: 'TheCmsProject Admin',
+        userEmail: user.email,
+        mfaEnabled: user.mfaEnabled,
+        activeNav,
+        onNavigate: handleNavigate,
+        onLogout: () => void onLogout(),
+        sidebar: (
+          <LocationTreeSidebar
+            sectionKey={activeTreeSection}
+            rootLocation={currentRoot}
+            loading={sectionRootsQuery.isLoading}
+            selectedLocation={currentSelected}
+            onSelectLocation={(loc) => {
+              setSelectedBySection((prev) => ({ ...prev, [activeTreeSection]: loc }));
+              setActiveNav(activeTreeSection);
+            }}
+          />
+        ),
+        children: isTreeSection(activeNav) ? (
+          <LocationWorkspacePanel
+            sectionKey={activeNav}
+            rootLocation={currentRoot}
+            selectedLocation={currentSelected}
+            fieldUiRegistry={fieldUiRegistry}
+          />
+        ) : activeNav === 'content-types' ? (
+          <ContentTypesPanel />
+        ) : activeNav === 'rbac' ? (
+          <RbacPanel />
+        ) : activeNav === 'audit' ? (
+          <AuditLogsPanel />
+        ) : (
+          <MfaSecurityPanel
+            mfaEnabled={user.mfaEnabled}
+            onMfaActivated={() => onUpdateUser({ ...user, mfaEnabled: true })}
+          />
+        ),
+      }}
+    />
+  );
+}
+
+/**
+ * Application racine du Back-office Admin (`@cms/admin`).
  */
 export function App(): ReactElement {
   const [user, setUser] = useState<AdminSessionUser | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
-  const [activeNav, setActiveNav] = useState('tree');
-  const [selectedLocation, setSelectedLocation] = useState<LocationDto | null>(null);
 
   const themeRegistry = useMemo(() => {
     const reg = new ThemeRegistry();
@@ -46,8 +132,6 @@ export function App(): ReactElement {
     reg.register(coreAdminTheme);
     return reg;
   }, []);
-
-  const fieldUiRegistry = useMemo(() => createDefaultFieldTypeUiRegistry(), []);
 
   useEffect(() => {
     let active = true;
@@ -82,46 +166,7 @@ export function App(): ReactElement {
         ) : !user ? (
           <LoginScreen onAuthenticated={setUser} />
         ) : (
-          <SlotRenderer
-            slotKey="layout.admin.shell"
-            slotProps={{
-              title: 'TheCmsProject Admin',
-              userEmail: user.email,
-              mfaEnabled: user.mfaEnabled,
-              activeNav,
-              onNavigate: setActiveNav,
-              onLogout: () => void handleLogout(),
-              sidebar: (
-                <LocationTreeSidebar
-                  selectedLocation={selectedLocation}
-                  onSelectLocation={(loc) => {
-                    setSelectedLocation(loc);
-                    setActiveNav('tree');
-                  }}
-                />
-              ),
-              children:
-                activeNav === 'tree' ? (
-                  <LocationWorkspacePanel
-                    selectedLocation={selectedLocation}
-                    fieldUiRegistry={fieldUiRegistry}
-                  />
-                ) : activeNav === 'content-types' ? (
-                  <ContentTypesPanel />
-                ) : activeNav === 'rbac' ? (
-                  <RbacPanel />
-                ) : activeNav === 'audit' ? (
-                  <AuditLogsPanel />
-                ) : (
-                  <MfaSecurityPanel
-                    mfaEnabled={user.mfaEnabled}
-                    onMfaActivated={() =>
-                      setUser((prev) => (prev ? { ...prev, mfaEnabled: true } : null))
-                    }
-                  />
-                ),
-            }}
-          />
+          <AuthenticatedAdminShell user={user} onUpdateUser={setUser} onLogout={handleLogout} />
         )}
       </ThemeProvider>
     </QueryClientProvider>

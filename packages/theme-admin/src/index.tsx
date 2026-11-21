@@ -28,9 +28,11 @@ function AdminShellLayout({
   children,
 }: AdminShellSlotProps): ReactElement {
   const navItems = [
-    { id: 'tree', label: 'Arbre & Contenus' },
+    { id: 'content', label: 'Contenus' },
+    { id: 'media', label: 'Médias' },
+    { id: 'users', label: 'Utilisateurs' },
     { id: 'content-types', label: 'Types de contenus' },
-    { id: 'rbac', label: 'Utilisateurs & Rôles' },
+    { id: 'rbac', label: 'Rôles & Droits' },
     { id: 'audit', label: 'Journal d’audit' },
     { id: 'security', label: 'Sécurité / 2FA' },
   ];

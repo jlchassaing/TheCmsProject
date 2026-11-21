@@ -122,6 +122,14 @@ export class AdminApiClient {
     });
   }
 
+  public async getSectionRoots(): Promise<{
+    readonly content: LocationDto | null;
+    readonly media: LocationDto | null;
+    readonly users: LocationDto | null;
+  }> {
+    return this.request('/api/v1/admin/locations/section-roots');
+  }
+
   public async getRootLocation(): Promise<LocationDto> {
     return this.request('/api/v1/admin/locations/root');
   }
