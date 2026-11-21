@@ -1,6 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { hash } from '@node-rs/argon2';
-import { eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createDatabase, type CmsDatabase } from './client';
 import {
   contents,
@@ -40,14 +41,16 @@ export interface SeedOptions {
  * - **3 Sections systèmes** : `content` (Contenu), `users` (Utilisateurs), `media` (Médias)
  * - **Designs systèmes** : `default_site` (`['core.default']`), `admin_design` (`['core.admin', 'core.default']`)
  * - **ContentTypes systèmes** : `folder`, `site_root`, `article`, `page`, `image`, `file`, `video`, `user_group`, `user`
- * - **Rôles systèmes** : `super_admin` (`*:*`), `editor` (droits éditoriaux restreints au sous-arbre `/1/4/` et `/1/3/`)
+ * - **Rôles systèmes** : `super_admin` (`*:*`), `editor` (droits éditoriaux restreints au sous-arbre `/1/4/` et `/1/3/`),
+ *   `anonymous` (`site:login`, `content:read`, `location:read` limités à la section `content`).
  * - **Topologie canonique des 4 nœuds racines** (traduits `fr-FR` et `en-US`) :
  *   - **Nœud 1** (`/1/`) : `folder` — `Racine` / `Root` (section `content`)
  *   - **Nœud 2** (`/1/2/`) : `user_group` — `Utilisateurs` / `Users` (section `users`)
  *   - **Nœud 3** (`/1/3/`) : `folder` — `Médias` / `Media` (section `media`, images/fichiers/vidéos)
  *   - **Nœud 4** (`/1/4/`) : `site_root` — `Contenu` / `Content` (section `content`, site par défaut)
- * - **Groupes d'utilisateurs initiaux** sous `/1/2/` : `Administrateurs` (lié au rôle `super_admin` via `group_roles`)
- *   et `Éditeurs` (lié au rôle `editor`), plus le `Content` `user` du Super Admin placé dans `Administrateurs`.
+ * - **Groupes d'utilisateurs initiaux** sous `/1/2/` : `Administrateurs` (`super_admin`),
+ *   `Éditeurs` (`editor`) et `Anonyme` (`anonymous`, contenant l'utilisateur système `Anonyme`
+ *   sans session qui gouverne la lecture publique du site web par défaut).
  *
  * @security Exige un mot de passe Super Admin explicite d'au moins 12 caractères.
  * @param db - Instance Drizzle connectée à PostgreSQL.
@@ -127,6 +130,13 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         description: 'Gestion éditoriale limitée aux branches Contenu (/1/4/) et Médias (/1/3/).',
         isSystem: true,
       },
+      {
+        identifier: 'anonymous',
+        name: 'Anonyme',
+        description:
+          'Accès public sans session au site web par défaut (module site:login et lecture limités à la section content).',
+        isSystem: true,
+      },
     ])
     .onConflictDoNothing({ target: roles.identifier });
 
@@ -136,7 +146,12 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .where(eq(roles.identifier, 'super_admin'))
     .limit(1);
   const [editorRole] = await db.select().from(roles).where(eq(roles.identifier, 'editor')).limit(1);
-  if (!superAdminRole || !editorRole) {
+  const [anonymousRole] = await db
+    .select()
+    .from(roles)
+    .where(eq(roles.identifier, 'anonymous'))
+    .limit(1);
+  if (!superAdminRole || !editorRole || !anonymousRole) {
     throw new Error('Rôles systèmes introuvables.');
   }
 
@@ -192,6 +207,33 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     ]);
   }
 
+  const existingAnonymousPolicies = await db
+    .select()
+    .from(policies)
+    .where(eq(policies.roleId, anonymousRole.id));
+  if (existingAnonymousPolicies.length === 0) {
+    await db.insert(policies).values([
+      {
+        roleId: anonymousRole.id,
+        module: 'site',
+        action: 'login',
+        limitations: { sectionIds: [contentSection.id] },
+      },
+      {
+        roleId: anonymousRole.id,
+        module: 'content',
+        action: 'read',
+        limitations: { sectionIds: [contentSection.id] },
+      },
+      {
+        roleId: anonymousRole.id,
+        module: 'location',
+        action: 'read',
+        limitations: { sectionIds: [contentSection.id] },
+      },
+    ]);
+  }
+
   // 4. Compte Super Administrateur initial
   const normalizedEmail = options.adminEmail.trim().toLowerCase();
   const existingUsers = await db
@@ -224,6 +266,37 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .insert(userRoles)
     .values({ userId: adminUserId, roleId: superAdminRole.id })
     .onConflictDoNothing();
+
+  // 4b. Utilisateur système Anonyme (unique compte sans session permettant la lecture du site web)
+  const anonymousEmail = 'anonymous@cms.local';
+  const [existingAnonUser] = await db
+    .select()
+    .from(users)
+    .where(eq(users.isAnonymous, true))
+    .limit(1);
+
+  let anonymousUserId: string;
+  let anonymousUserContentId: string | null = existingAnonUser?.contentId ?? null;
+  if (existingAnonUser) {
+    anonymousUserId = existingAnonUser.id;
+  } else {
+    // SECURITY : mot de passe aléatoire jetable + isAnonymous=true bloque toute ouverture de session.
+    const unusableHash = await hash(randomBytes(32).toString('hex'), ARGON2_OPTIONS);
+    const [createdAnon] = await db
+      .insert(users)
+      .values({
+        email: anonymousEmail,
+        passwordHash: unusableHash,
+        displayName: 'Anonyme',
+        isActive: true,
+        isAnonymous: true,
+      })
+      .returning();
+    if (!createdAnon) {
+      throw new Error('Échec création utilisateur système Anonyme.');
+    }
+    anonymousUserId = createdAnon.id;
+  }
 
   // 5. ContentTypes de base (incluant `user_group`, `user`, `video`, `image`, `file`, `site_root`)
   await db
@@ -432,89 +505,92 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .onConflictDoNothing();
 
   // 6. Topologie canonique des 4 nœuds racines (1=Racine/Root, 2=Utilisateurs/Users, 3=Médias/Media, 4=Contenu/Content)
+  const createSeedNode = async (params: {
+    readonly contentTypeId: string;
+    readonly sectionId: string;
+    readonly nameFr: string;
+    readonly nameEn: string;
+    readonly fieldsFr: Record<string, unknown>;
+    readonly fieldsEn: Record<string, unknown>;
+    readonly parent: { id: bigint; pathString: string; depth: number } | null;
+  }): Promise<{ id: bigint; contentId: string; pathString: string; depth: number }> => {
+    const [content] = await db
+      .insert(contents)
+      .values({
+        contentTypeId: params.contentTypeId,
+        sectionId: params.sectionId,
+        ownerId: adminUserId,
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+      })
+      .returning();
+    if (!content) {
+      throw new Error(`Échec création contenu système ${params.nameFr}.`);
+    }
+
+    const [version] = await db
+      .insert(contentVersions)
+      .values({
+        contentId: content.id,
+        versionNo: 1,
+        status: 'PUBLISHED',
+        workflowState: 'published',
+        creatorId: adminUserId,
+        changeNote: 'Initialisation système',
+      })
+      .returning();
+    if (!version) {
+      throw new Error(`Échec création version système ${params.nameFr}.`);
+    }
+
+    await db.insert(contentTranslations).values([
+      {
+        contentVersionId: version.id,
+        languageCode: 'fr-FR',
+        name: params.nameFr,
+        fields: params.fieldsFr,
+      },
+      {
+        contentVersionId: version.id,
+        languageCode: 'en-US',
+        name: params.nameEn,
+        fields: params.fieldsEn,
+      },
+    ]);
+
+    const depth = params.parent ? params.parent.depth + 1 : 0;
+    const [loc] = await db
+      .insert(locations)
+      .values({
+        parentId: params.parent ? params.parent.id : null,
+        contentId: content.id,
+        pathString: '/pending/',
+        depth,
+      })
+      .returning();
+    if (!loc) {
+      throw new Error(`Échec création location système ${params.nameFr}.`);
+    }
+
+    const pathString = params.parent
+      ? `${params.parent.pathString}${loc.id.toString()}/`
+      : `/${loc.id.toString()}/`;
+    await db.update(locations).set({ pathString }).where(eq(locations.id, loc.id));
+    await db.update(contents).set({ mainLocationId: loc.id }).where(eq(contents.id, content.id));
+
+    return { id: loc.id, contentId: content.id, pathString, depth };
+  };
+
   const [existingRoot] = await db
     .select()
     .from(locations)
     .where(isNull(locations.parentId))
     .limit(1);
 
+  let usersRootNode: { id: bigint; contentId: string; pathString: string; depth: number } | null =
+    null;
+
   if (!existingRoot) {
-    const createSeedNode = async (params: {
-      readonly contentTypeId: string;
-      readonly sectionId: string;
-      readonly nameFr: string;
-      readonly nameEn: string;
-      readonly fieldsFr: Record<string, unknown>;
-      readonly fieldsEn: Record<string, unknown>;
-      readonly parent: { id: bigint; pathString: string; depth: number } | null;
-    }): Promise<{ id: bigint; contentId: string; pathString: string; depth: number }> => {
-      const [content] = await db
-        .insert(contents)
-        .values({
-          contentTypeId: params.contentTypeId,
-          sectionId: params.sectionId,
-          ownerId: adminUserId,
-          status: 'PUBLISHED',
-          publishedAt: new Date(),
-        })
-        .returning();
-      if (!content) {
-        throw new Error(`Échec création contenu système ${params.nameFr}.`);
-      }
-
-      const [version] = await db
-        .insert(contentVersions)
-        .values({
-          contentId: content.id,
-          versionNo: 1,
-          status: 'PUBLISHED',
-          workflowState: 'published',
-          creatorId: adminUserId,
-          changeNote: 'Initialisation système',
-        })
-        .returning();
-      if (!version) {
-        throw new Error(`Échec création version système ${params.nameFr}.`);
-      }
-
-      await db.insert(contentTranslations).values([
-        {
-          contentVersionId: version.id,
-          languageCode: 'fr-FR',
-          name: params.nameFr,
-          fields: params.fieldsFr,
-        },
-        {
-          contentVersionId: version.id,
-          languageCode: 'en-US',
-          name: params.nameEn,
-          fields: params.fieldsEn,
-        },
-      ]);
-
-      const depth = params.parent ? params.parent.depth + 1 : 0;
-      const [loc] = await db
-        .insert(locations)
-        .values({
-          parentId: params.parent ? params.parent.id : null,
-          contentId: content.id,
-          pathString: '/pending/',
-          depth,
-        })
-        .returning();
-      if (!loc) {
-        throw new Error(`Échec création location système ${params.nameFr}.`);
-      }
-
-      const pathString = params.parent
-        ? `${params.parent.pathString}${loc.id.toString()}/`
-        : `/${loc.id.toString()}/`;
-      await db.update(locations).set({ pathString }).where(eq(locations.id, loc.id));
-      await db.update(contents).set({ mainLocationId: loc.id }).where(eq(contents.id, content.id));
-
-      return { id: loc.id, contentId: content.id, pathString, depth };
-    };
-
     // Nœud 1 (/1/) : Racine / Root (folder, section content)
     const rootNode = await createSeedNode({
       contentTypeId: folderType.id,
@@ -527,7 +603,7 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     });
 
     // Nœud 2 (/1/2/) : Utilisateurs / Users (user_group, section users)
-    const usersRootNode = await createSeedNode({
+    usersRootNode = await createSeedNode({
       contentTypeId: userGroupType.id,
       sectionId: usersSection.id,
       nameFr: 'Utilisateurs',
@@ -618,6 +694,53 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
         enabledLanguages: ['fr-FR', 'en-US'],
       })
       .onConflictDoNothing({ target: sites.identifier });
+  } else {
+    const [existingUsersRoot] = await db
+      .select({
+        id: locations.id,
+        contentId: locations.contentId,
+        pathString: locations.pathString,
+        depth: locations.depth,
+      })
+      .from(locations)
+      .innerJoin(contents, eq(locations.contentId, contents.id))
+      .where(and(eq(locations.parentId, existingRoot.id), eq(contents.sectionId, usersSection.id)))
+      .limit(1);
+    usersRootNode = existingUsersRoot ?? null;
+  }
+
+  // 7. Groupe `Anonyme` + Utilisateur `Anonyme` sous `/1/2/` (idempotent même sur base existante)
+  if (usersRootNode && !anonymousUserContentId) {
+    const anonymousGroupNode = await createSeedNode({
+      contentTypeId: userGroupType.id,
+      sectionId: usersSection.id,
+      nameFr: 'Anonyme',
+      nameEn: 'Anonymous',
+      fieldsFr: { name: 'Anonyme' },
+      fieldsEn: { name: 'Anonymous' },
+      parent: usersRootNode,
+    });
+
+    await db
+      .insert(groupRoles)
+      .values({ groupContentId: anonymousGroupNode.contentId, roleId: anonymousRole.id })
+      .onConflictDoNothing();
+
+    const anonymousUserNode = await createSeedNode({
+      contentTypeId: userType.id,
+      sectionId: usersSection.id,
+      nameFr: 'Anonyme',
+      nameEn: 'Anonymous',
+      fieldsFr: { display_name: 'Anonyme', email: anonymousEmail },
+      fieldsEn: { display_name: 'Anonymous', email: anonymousEmail },
+      parent: anonymousGroupNode,
+    });
+
+    anonymousUserContentId = anonymousUserNode.contentId;
+    await db
+      .update(users)
+      .set({ contentId: anonymousUserContentId })
+      .where(eq(users.id, anonymousUserId));
   }
 }
 

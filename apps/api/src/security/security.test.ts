@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedActor } from '@cms/shared-types';
-import { ForbiddenError } from '../errors/domain-errors';
+import { ForbiddenError, UnauthorizedError } from '../errors/domain-errors';
+import { AuthService } from '../modules/auth/auth.service';
+import type { CmsDatabase } from '../db/client';
+import type { ApiEnv } from '../config/env';
+import type { AuditService } from './audit';
 import {
   computeMovedPathAndDepth,
   parsePathIds,
@@ -223,14 +227,126 @@ describe('SECURITY — M1 Crypto, 2FA TOTP, JWT, RBAC/ABAC PDP, Audit & Tree Inv
   });
 
   describe('Module / Function Permission Registry', () => {
-    it('accepts valid module:function pairs and rejects unknown ones', () => {
+    it('accepts valid module:function pairs including site:login and rejects unknown ones', () => {
       expect(isValidModuleFunction('*', '*')).toBe(true);
+      expect(isValidModuleFunction('site', 'login')).toBe(true);
       expect(isValidModuleFunction('content', 'publish')).toBe(true);
       expect(isValidModuleFunction('media', 'upload')).toBe(true);
       expect(isValidModuleFunction('content', '*')).toBe(true);
       expect(isValidModuleFunction('*', 'read')).toBe(false);
       expect(isValidModuleFunction('unknown_module', 'read')).toBe(false);
       expect(isValidModuleFunction('content', 'nonexistent_fn')).toBe(false);
+    });
+  });
+
+  describe('Anonymous user role (site:login scoped to content section, no session)', () => {
+    const pdp = new PolicyDecisionPoint();
+    const CONTENT_SECTION_ID = '00000000-0000-4000-8000-000000000001';
+    const USERS_SECTION_ID = '00000000-0000-4000-8000-000000000002';
+
+    const anonymousActor: AuthenticatedActor = {
+      userId: 'anon-1',
+      email: 'anonymous@cms.local',
+      mfaVerified: false,
+      isAnonymous: true,
+      policies: [
+        {
+          module: 'site',
+          action: 'login',
+          limitations: { sectionIds: [CONTENT_SECTION_ID] },
+        },
+        {
+          module: 'content',
+          action: 'read',
+          limitations: { sectionIds: [CONTENT_SECTION_ID] },
+        },
+      ],
+    };
+
+    it('allows site:login and content:read strictly within the content section', () => {
+      expect(
+        pdp.can(anonymousActor, {
+          module: 'site',
+          action: 'login',
+          resource: { sectionId: CONTENT_SECTION_ID },
+        }),
+      ).toBe(true);
+
+      expect(
+        pdp.can(anonymousActor, {
+          module: 'content',
+          action: 'read',
+          resource: { sectionId: CONTENT_SECTION_ID },
+        }),
+      ).toBe(true);
+
+      // SECURITY : toute autre section (`users`) ou action d'écriture est strictement refusée
+      expect(
+        pdp.can(anonymousActor, {
+          module: 'site',
+          action: 'login',
+          resource: { sectionId: USERS_SECTION_ID },
+        }),
+      ).toBe(false);
+
+      expect(
+        pdp.can(anonymousActor, {
+          module: 'content',
+          action: 'edit',
+          resource: { sectionId: CONTENT_SECTION_ID },
+        }),
+      ).toBe(false);
+    });
+
+    it('strictly blocks AuthService.login() for the anonymous user so zero session is ever generated', async () => {
+      const insertSpy = vi.fn();
+      const recordSpy = vi.fn().mockResolvedValue(undefined);
+      const fakeDb = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [
+                {
+                  id: 'anon-user-id',
+                  email: 'anonymous@cms.local',
+                  displayName: 'Anonyme',
+                  isActive: true,
+                  isAnonymous: true,
+                  passwordHash: 'unusable',
+                  mfaEnabled: false,
+                  failedLoginAttempts: 0,
+                  lockedUntil: null,
+                },
+              ],
+            }),
+          }),
+        }),
+        insert: insertSpy,
+      } as unknown as CmsDatabase;
+
+      const fakeEnv = {
+        JWT_SIGNING_SECRET: TEST_JWT_SECRET,
+        DATA_ENCRYPTION_KEY_HEX: TEST_AES_KEY,
+      } as unknown as ApiEnv;
+
+      const authService = new AuthService(fakeDb, fakeEnv, {
+        record: recordSpy,
+      } as unknown as AuditService);
+
+      await expect(
+        authService.login(
+          { email: 'anonymous@cms.local', password: 'any-password-123!' },
+          { ip: '127.0.0.1', requestId: 'req-1' },
+        ),
+      ).rejects.toThrow(UnauthorizedError);
+
+      expect(insertSpy).not.toHaveBeenCalled();
+      expect(recordSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'auth.anonymous_session_blocked',
+          status: 'DENIED',
+        }),
+      );
     });
   });
 });

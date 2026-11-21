@@ -30,6 +30,14 @@ export const users = pgTable(
     passwordHash: text('password_hash').notNull(),
     displayName: varchar('display_name', { length: 120 }).notNull(),
     isActive: boolean('is_active').notNull().default(true),
+    /**
+     * `true` uniquement pour l'utilisateur système `anonymous`.
+     *
+     * @security L'utilisateur anonyme est l'unique compte qui ne génère JAMAIS de session
+     *           (ni JWT, ni refresh token) ; ses droits hérités du groupe `Anonyme` gouvernent
+     *           l'accès public au site web.
+     */
+    isAnonymous: boolean('is_anonymous').notNull().default(false),
     mfaEnabled: boolean('mfa_enabled').notNull().default(false),
     mfaSecretEncrypted: text('mfa_secret_encrypted'),
     mfaRecoveryCodesHash: jsonb('mfa_recovery_codes_hash').$type<string[]>().notNull().default([]),

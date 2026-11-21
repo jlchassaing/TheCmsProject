@@ -12,6 +12,7 @@ export function RbacPanel(): ReactElement {
   const [selectedModule, setSelectedModule] = useState('content');
   const [selectedAction, setSelectedAction] = useState('edit');
   const [subtreePath, setSubtreePath] = useState('/1/4/');
+  const [selectedSectionId, setSelectedSectionId] = useState('');
   const [assignRoleId, setAssignRoleId] = useState('');
   const [assignGroupId, setAssignGroupId] = useState('');
   const [assignUserId, setAssignUserId] = useState('');
@@ -23,16 +24,28 @@ export function RbacPanel(): ReactElement {
   });
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: () => adminApi.listRoles() });
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: () => adminApi.listUsers() });
+  const sectionsQuery = useQuery({
+    queryKey: ['sections'],
+    queryFn: () => adminApi.listSections(),
+  });
   const groupsQuery = useQuery({
     queryKey: ['user-groups'],
     queryFn: () => adminApi.listUserGroups(),
   });
 
   const activeModuleSpec = modulesQuery.data?.find((m) => m.module === selectedModule);
+  const sectionNameById = new Map((sectionsQuery.data ?? []).map((s) => [s.id, s.identifier]));
 
   const handleCreateScopedRole = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setFeedback(null);
+    const limitations: { subtreePaths?: string[]; sectionIds?: string[] } = {};
+    if (subtreePath.trim().length > 0) {
+      limitations.subtreePaths = [subtreePath.trim()];
+    }
+    if (selectedSectionId) {
+      limitations.sectionIds = [selectedSectionId];
+    }
     try {
       await adminApi.createRole({
         identifier: roleIdentifier,
@@ -41,9 +54,7 @@ export function RbacPanel(): ReactElement {
           {
             module: selectedModule,
             action: selectedAction,
-            ...(subtreePath.trim().length > 0
-              ? { limitations: { subtreePaths: [subtreePath.trim()] } }
-              : {}),
+            ...(Object.keys(limitations).length > 0 ? { limitations } : {}),
           },
         ],
       });
@@ -107,7 +118,12 @@ export function RbacPanel(): ReactElement {
         <ul>
           {(usersQuery.data ?? []).map((u) => (
             <li key={u.id}>
-              <strong>{u.displayName}</strong> ({u.email}) — {u.mfaEnabled ? '2FA' : 'Sans 2FA'}
+              <strong>{u.displayName}</strong> ({u.email}) —{' '}
+              {u.isAnonymous
+                ? 'Utilisateur anonyme (sans session — accès site public)'
+                : u.mfaEnabled
+                  ? '2FA'
+                  : 'Sans 2FA'}
             </li>
           ))}
         </ul>
@@ -119,7 +135,23 @@ export function RbacPanel(): ReactElement {
           {(rolesQuery.data ?? []).map((r) => (
             <li key={r.id}>
               <strong>{r.name}</strong> (<code>{r.identifier}</code>) —{' '}
-              {r.policies.map((p) => `${p.module}:${p.action}`).join(', ') || 'Aucune politique'}
+              {r.policies
+                .map((p) => {
+                  const parts: string[] = [];
+                  if (p.limitations?.sectionIds?.length) {
+                    const names = p.limitations.sectionIds.map(
+                      (id) => sectionNameById.get(id) ?? id,
+                    );
+                    parts.push(`section=${names.join(',')}`);
+                  }
+                  if (p.limitations?.subtreePaths?.length) {
+                    parts.push(`subtree=${p.limitations.subtreePaths.join(',')}`);
+                  }
+                  return parts.length > 0
+                    ? `${p.module}:${p.action} [${parts.join('; ')}]`
+                    : `${p.module}:${p.action}`;
+                })
+                .join(', ') || 'Aucune politique'}
             </li>
           ))}
         </ul>
@@ -136,7 +168,9 @@ export function RbacPanel(): ReactElement {
           gap: '0.65rem',
         }}
       >
-        <h3 style={{ margin: 0 }}>Créer un rôle (Module + Fonction + Restriction sous-arbre)</h3>
+        <h3 style={{ margin: 0 }}>
+          Créer un rôle (Module + Fonction + Restrictions section / sous-arbre)
+        </h3>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <input
             type="text"
@@ -175,6 +209,14 @@ export function RbacPanel(): ReactElement {
               </option>
             ))}
             <option value="*">Toutes les fonctions (*)</option>
+          </select>
+          <select value={selectedSectionId} onChange={(e) => setSelectedSectionId(e.target.value)}>
+            <option value="">Toutes sections</option>
+            {(sectionsQuery.data ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                Section : {s.name} ({s.identifier})
+              </option>
+            ))}
           </select>
           <input
             type="text"

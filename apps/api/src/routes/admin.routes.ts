@@ -668,6 +668,7 @@ export async function registerAdminRoutes(
           email: users.email,
           displayName: users.displayName,
           isActive: users.isActive,
+          isAnonymous: users.isAnonymous,
           mfaEnabled: users.mfaEnabled,
           lastLoginAt: users.lastLoginAt,
           createdAt: users.createdAt,

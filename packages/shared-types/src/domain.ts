@@ -138,12 +138,18 @@ export interface PolicyDto {
  *           ne jamais hydrater directement depuis les entrées client.
  */
 export interface AuthenticatedActor {
-  /** UUID de l'utilisateur authentifié. */
+  /** UUID de l'utilisateur authentifié (ou de l'utilisateur système anonyme sans session). */
   readonly userId: string;
   /** Adresse e-mail normalisée. */
   readonly email: string;
   /** Indique si le second facteur (2FA TOTP) a été vérifié sur la session courante. */
   readonly mfaVerified: boolean;
+  /**
+   * `true` uniquement pour l'utilisateur système `anonymous` (accès public sans session).
+   *
+   * @security Cet acteur ne provient jamais d'un JWT ni d'un cookie de session.
+   */
+  readonly isAnonymous?: boolean;
   /** Ensemble agrégé des politiques actives de l'utilisateur. */
   readonly policies: readonly PolicyDto[];
 }

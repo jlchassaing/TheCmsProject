@@ -286,6 +286,7 @@ export class AdminApiClient {
       email: string;
       displayName: string;
       isActive: boolean;
+      isAnonymous: boolean;
       mfaEnabled: boolean;
       createdAt: string;
     }[]

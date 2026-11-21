@@ -145,11 +145,12 @@ Le CMS supporte le **multi-sites natif** à partir d'un seul arbre :
 
 ### 4.6 Permissions fines (RBAC + ABAC par sous-arbre)
 
-- Attribution de **Rôles** à des Utilisateurs ou Groupes d'utilisateurs.
+- Attribution de **Rôles** à des Utilisateurs ou Groupes d'utilisateurs (héritage automatique sur tout le sous-arbre sous `/1/2/`).
 - Un Rôle agrège des **Politiques (`Policies`)** définies par `(module, action, limitations)` :
-  - Exemple : `content:edit` limité à `subtree = /1/2/10/`, `contentType = [article, page]`, `language = [fr-FR]`.
-  - Exemple : `location:move` limité à `subtree = /1/2/10/`.
-  - Exemple : `workflow:approve` limité à `section = [standard]`.
+  - Exemple : `site:login` limité à `section = [content]` (attribué par défaut au rôle **`anonymous`** lié au groupe **`Anonyme`** contenant l'utilisateur **`Anonyme`**, unique compte système qui **ne génère aucune session** mais gouverne l'accès public en lecture au site web par défaut).
+  - Exemple : `content:edit` limité à `subtree = /1/4/`, `contentType = [article, page]`, `language = [fr-FR]`.
+  - Exemple : `location:move` limité à `subtree = /1/4/`.
+  - Exemple : `workflow:approve` limité à `section = [content]`.
 - Modèle **Deny by default** : toute action non explicitement autorisée par une politique est refusée côté serveur.
 
 ### 4.7 Journal d'audit & sécurité avancée

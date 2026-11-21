@@ -105,6 +105,20 @@ export class AuthService {
       throw new UnauthorizedError('Identifiants invalides.');
     }
 
+    // SECURITY : l'utilisateur système `anonymous` ne génère JAMAIS de session ni de jeton.
+    if (user.isAnonymous) {
+      await this.audit.record({
+        actorUserId: user.id,
+        actorIp: meta.ip ?? null,
+        requestId: meta.requestId ?? null,
+        action: 'auth.anonymous_session_blocked',
+        targetType: 'user',
+        targetId: user.id,
+        status: 'DENIED',
+      });
+      throw new UnauthorizedError('Identifiants invalides.');
+    }
+
     // SECURITY : vérifier le verrouillage temporaire anti-brute-force
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
       await this.audit.record({
@@ -267,7 +281,7 @@ export class AuthService {
 
     const [user] = await this.db.select().from(users).where(eq(users.id, existing.userId)).limit(1);
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.isAnonymous) {
       throw new UnauthorizedError('Compte inactif.');
     }
 
@@ -432,7 +446,58 @@ export class AuthService {
     if (!user || !user.isActive) {
       throw new ForbiddenError('Compte utilisateur inactif ou supprimé.');
     }
+    // SECURITY : l'utilisateur anonyme ne peut jamais être authentifié par session JWT.
+    if (user.isAnonymous) {
+      throw new ForbiddenError('L’utilisateur anonyme ne peut pas ouvrir de session.');
+    }
 
+    const actorPolicies = await this.loadActorPolicies(user.id, user.contentId);
+
+    return {
+      userId: user.id,
+      email: user.email,
+      mfaVerified,
+      isAnonymous: false,
+      policies: actorPolicies,
+    };
+  }
+
+  /**
+   * Résout l'acteur système **Anonyme** sans générer aucune session (ni JWT, ni cookie, ni ligne
+   * en table `refresh_tokens`) afin d'évaluer via le `PolicyDecisionPoint` les droits de lecture
+   * publique du site web (ex. `site:login` limité à la section `content`, hérité du groupe `Anonyme`).
+   *
+   * @security L'utilisateur anonyme est l'unique acteur résolu sans session. Si le compte est
+   *           désactivé ou absent, le système applique `Deny by default` (`ForbiddenError`).
+   * @returns `AuthenticatedActor` marqué `isAnonymous: true` portant ses politiques héritées.
+   * @throws {ForbiddenError} Si l'utilisateur anonyme système est absent ou désactivé.
+   */
+  public async resolveAnonymousActor(): Promise<AuthenticatedActor> {
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(and(eq(users.isAnonymous, true), eq(users.isActive, true)))
+      .limit(1);
+
+    if (!user) {
+      throw new ForbiddenError('Accès anonyme indisponible ou désactivé.');
+    }
+
+    const actorPolicies = await this.loadActorPolicies(user.id, user.contentId);
+
+    return {
+      userId: user.id,
+      email: user.email,
+      mfaVerified: false,
+      isAnonymous: true,
+      policies: actorPolicies,
+    };
+  }
+
+  private async loadActorPolicies(
+    userId: string,
+    contentId: string | null,
+  ): Promise<readonly PolicyDto[]> {
     // 1. Politiques issues des rôles directs (`user_roles`)
     const directRows = await this.db
       .select({
@@ -442,15 +507,15 @@ export class AuthService {
       })
       .from(userRoles)
       .innerJoin(policies, eq(userRoles.roleId, policies.roleId))
-      .where(eq(userRoles.userId, user.id));
+      .where(eq(userRoles.userId, userId));
 
     // 2. Politiques héritées des groupes d'utilisateurs ancêtres dans `/1/2/...` (`group_roles`)
     let inheritedRows: typeof directRows = [];
-    if (user.contentId) {
+    if (contentId) {
       const userLocations = await this.db
         .select({ pathString: locations.pathString })
         .from(locations)
-        .where(eq(locations.contentId, user.contentId));
+        .where(eq(locations.contentId, contentId));
 
       const ancestorLocationIds = new Set<bigint>();
       for (const loc of userLocations) {
@@ -466,7 +531,7 @@ export class AuthService {
           .where(inArray(locations.id, [...ancestorLocationIds]));
 
         const groupContentIds = [...new Set(ancestorLocs.map((l) => l.contentId))].filter(
-          (cid) => cid !== user.contentId,
+          (cid) => cid !== contentId,
         );
 
         if (groupContentIds.length > 0) {
@@ -483,18 +548,11 @@ export class AuthService {
       }
     }
 
-    const actorPolicies: PolicyDto[] = [...directRows, ...inheritedRows].map((row) => ({
+    return [...directRows, ...inheritedRows].map((row) => ({
       module: row.module,
       action: row.action,
       limitations: row.limitations,
     }));
-
-    return {
-      userId: user.id,
-      email: user.email,
-      mfaVerified,
-      policies: actorPolicies,
-    };
   }
 
   private async issueSessionTokens(

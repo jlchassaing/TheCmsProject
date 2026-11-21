@@ -180,8 +180,13 @@ export const CORE_PERMISSION_MODULES: readonly CmsModulePermissionSpec[] = [
   },
   {
     module: 'site',
-    label: 'Sites (Multi-sites)',
+    label: 'Sites (Multi-sites & Accès public)',
     functions: [
+      {
+        id: 'login',
+        label: 'Accéder / lire un site public',
+        supportedLimitations: ['sectionIds', 'subtreePaths', 'languages'],
+      },
       { id: 'read', label: 'Consulter les sites', supportedLimitations: [] },
       {
         id: 'configure',
