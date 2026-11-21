@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=../../.env src/db/migrate.ts",
-    "db:seed": "tsx --env-file=../../.env src/db/seed.ts"
+    "db:seed": "tsx --env-file=../../.env src/db/seed.ts",
+    "db:benchmark-tree": "tsx --env-file=../../.env src/db/benchmark-tree.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",

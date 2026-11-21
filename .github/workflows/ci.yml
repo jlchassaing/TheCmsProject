@@ -44,5 +44,8 @@ jobs:
       - name: Run unit & security tests
         run: pnpm test
 
+      - name: Run dedicated OWASP ASVS security suite
+        run: pnpm test:security
+
       - name: Build all workspaces
         run: pnpm build
