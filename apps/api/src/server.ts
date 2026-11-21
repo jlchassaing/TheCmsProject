@@ -1,19 +1,41 @@
+import Redis from 'ioredis';
 import { buildApp } from './app';
 import { loadApiEnv } from './config/env';
+import { checkDatabaseHealth, createDatabase } from './db/client';
 
 /**
  * Point d'entrée exécutable du serveur `@cms/api`.
  *
- * Valide l'environnement en mode `fail-fast`, démarre le serveur HTTP Fastify
- * et installe les gestionnaires d'arrêt gracieux (`SIGINT`, `SIGTERM`).
+ * Valide l'environnement en mode `fail-fast`, ouvre le pool PostgreSQL et le client
+ * Redis, monte les routes métier Admin & Delivery, et installe les gestionnaires
+ * d'arrêt gracieux (`SIGINT`, `SIGTERM`).
  */
 async function main(): Promise<void> {
   const env = loadApiEnv(process.env);
-  const app = await buildApp(env);
+  const { pool, db } = createDatabase(env.DATABASE_URL);
+  const redis = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 2 });
+
+  const app = await buildApp(env, {
+    db,
+    readinessChecks: {
+      checkDatabase: () => checkDatabaseHealth(pool),
+      checkRedis: async () => {
+        try {
+          if (redis.status === 'wait') {
+            await redis.connect();
+          }
+          return (await redis.ping()) === 'PONG';
+        } catch {
+          return false;
+        }
+      },
+    },
+  });
 
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Graceful shutdown initiated');
     await app.close();
+    await Promise.allSettled([pool.end(), redis.quit()]);
     process.exit(0);
   };
 

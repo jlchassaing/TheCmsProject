@@ -14,8 +14,10 @@ import {
 import { z } from 'zod';
 import type { ProblemDetails } from '@cms/shared-types';
 import type { ApiEnv } from './config/env';
+import type { CmsDatabase } from './db/client';
 import { DomainError } from './errors/domain-errors';
 import { createLoggerOptions } from './logger';
+import { registerAdminRoutes } from './routes/admin.routes';
 
 /**
  * Sondes de disponibilité injectables pour l'endpoint `/ready` (facilite les tests unitaires).
@@ -29,7 +31,9 @@ export interface ReadinessChecks {
 
 /** Options facultatives de construction de l'application Fastify. */
 export interface BuildAppOptions {
-  /** Sondes personnalisées de readiness (par défaut retourne `true` tant que M1 n'est pas câblé). */
+  /** Instance Drizzle PostgreSQL (si fournie, monte toutes les routes métier Admin). */
+  readonly db?: CmsDatabase;
+  /** Sondes personnalisées de readiness (par défaut retourne `true` si non injectées). */
   readonly readinessChecks?: ReadinessChecks;
   /** Désactive les logs pendant les tests automatisés si `true`. */
   readonly disableLogging?: boolean;
@@ -280,6 +284,10 @@ export async function buildApp(
         },
         async () => ({ surface: 'admin' as const, version: 'v1' as const }),
       );
+
+      if (options.db) {
+        await registerAdminRoutes(adminApp, { db: options.db, env });
+      }
     },
     { prefix: '/api/v1/admin' },
   );

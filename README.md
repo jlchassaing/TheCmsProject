@@ -2,7 +2,7 @@
 
 Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stricte Front / Back**, la **sécurité en priorité (Security by Design)**, et un modèle de données en **arbre de nœuds découplé (`Content` / `Location`)**.
 
-> **Statut du projet** : Jalon **M0 (Fondations, Monorepo, Docker Compose & Socle Sécurité)** terminé et validé. Prêt pour le jalon **M1 — Core Content/Location, Auth/2FA & RBAC/ABAC**.
+> **Statut du projet** : Jalons **M0 (Fondations, Monorepo, Docker Compose)** et **M1 (PostgreSQL/Drizzle, Auth/2FA, RBAC/ABAC par sous-arbre, Audit Log, 20 FieldTypes, Arbre Content/Location)** terminés et validés. Prêt pour le jalon **M2 — Back-office Admin React, Moteur de Thèmes & CKEditor 5**.
 
 ---
 
@@ -12,12 +12,17 @@ Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stric
 
 - **Node.js >= 22**, **pnpm >= 10** et **Docker + Docker Compose**
 
-### 1. Configuration et infrastructure Docker locale
+### 1. Configuration, infrastructure Docker et base de données
 
 ```bash
 cp .env.example .env
 pnpm install
 pnpm dev:infra   # Démarre PostgreSQL 16, Redis 7 et MinIO (S3 local, bucket privé) sur 127.0.0.1
+
+# Charger .env puis exécuter les migrations SQL et le seed idempotent (racine /1/, Sites, Médias, Super Admin)
+set -a && source .env && set +a
+pnpm --filter @cms/api db:migrate
+pnpm --filter @cms/api db:seed
 ```
 
 > Pour lancer l'ensemble de la stack (infra + API + Admin + Web) en conteneurs non-root :
