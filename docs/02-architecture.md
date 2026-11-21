@@ -64,22 +64,22 @@ flowchart TB
 
 ## 3. Choix de la stack technique
 
-| Couche | Technologie | Justification principale |
-| :--- | :--- | :--- |
-| **Langage** | **TypeScript 5.x (`strict`)** | Sécurité de typage bout-en-bout, autocomplétion, contrats API/plugins robustes. |
-| **Monorepo** | **pnpm workspaces** (+ Turborepo) | Installation rapide, lockfile strict, gestion propre des dépendances internes entre packages. |
-| **API Back-end** | **Fastify 5** | Très hautes performances, système natif de plugins encapsulés, sérialisation rapide, écosystème sécurité mature (`@fastify/helmet`, `@fastify/cookie`, `@fastify/rate-limit`, `@fastify/cors`). |
-| **Validation** | **Zod** (`fastify-type-provider-zod`) | Source unique de vérité pour la validation runtime, l'inférence TypeScript et la génération OpenAPI 3.1. |
-| **Base de données** | **PostgreSQL 16+** | Transactions ACID, requêtes récursives (`WITH RECURSIVE`), Materialized Path / `ltree` pour l'arbre de `Locations`, `JSONB` indexé (GIN) pour les champs dynamiques. |
-| **Accès données** | **Drizzle ORM** | Proche du SQL pur (idéal pour les opérations d'arbre complexes et verrous), typage strict, migrations SQL versionnées et auditables. |
-| **Cache & Queues** | **Redis 7+** (avec BullMQ) | Rate limiting distribué, invalidation de cache Delivery, file de tâches asynchrones (publication programmée, traitement d'images, webhooks). |
-| **Back-office Admin** | **React 19 + Vite + TypeScript** | Écosystème riche pour l'éditeur (CKEditor 5 extensible), vue arbre drag-and-drop, formulaires dynamiques et plugins UI. |
-| **Routing & Data (Admin)** | **TanStack Router + TanStack Query** | Routing typé, gestion fine du cache serveur, optimistic updates maîtrisées, annulation de requêtes. |
-| **UI / Styling** | **Tailwind CSS + Radix UI** | Composants accessibles (WAI-ARIA), zéro style imposé, personnalisation propre et maintenable. |
-| **Front public** | **Next.js (App Router)** | Cohérence 100 % React, SSR/ISR performant, gestion native du SEO (métadonnées dynamiques, sitemap, `hreflang`), revalidation à la demande. |
-| **Traitement Médias** | **Sharp** + `file-type` | Détection des *magic bytes* réels, ré-encodage sécurisé (suppression EXIF), génération WebP/AVIF. |
-| **Logging** | **Pino** | Logs structurés JSON très performants, redaction automatique des champs sensibles (mots de passe, tokens, cookies). |
-| **Tests** | **Vitest + Supertest/Fastify inject + Playwright** | Tests unitaires rapides, tests d'intégration sur PostgreSQL réel, tests de sécurité dédiés et E2E. |
+| Couche                     | Technologie                                        | Justification principale                                                                                                                                                                        |
+| :------------------------- | :------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Langage**                | **TypeScript 5.x (`strict`)**                      | Sécurité de typage bout-en-bout, autocomplétion, contrats API/plugins robustes.                                                                                                                 |
+| **Monorepo**               | **pnpm workspaces** (+ Turborepo)                  | Installation rapide, lockfile strict, gestion propre des dépendances internes entre packages.                                                                                                   |
+| **API Back-end**           | **Fastify 5**                                      | Très hautes performances, système natif de plugins encapsulés, sérialisation rapide, écosystème sécurité mature (`@fastify/helmet`, `@fastify/cookie`, `@fastify/rate-limit`, `@fastify/cors`). |
+| **Validation**             | **Zod** (`fastify-type-provider-zod`)              | Source unique de vérité pour la validation runtime, l'inférence TypeScript et la génération OpenAPI 3.1.                                                                                        |
+| **Base de données**        | **PostgreSQL 16+**                                 | Transactions ACID, requêtes récursives (`WITH RECURSIVE`), Materialized Path / `ltree` pour l'arbre de `Locations`, `JSONB` indexé (GIN) pour les champs dynamiques.                            |
+| **Accès données**          | **Drizzle ORM**                                    | Proche du SQL pur (idéal pour les opérations d'arbre complexes et verrous), typage strict, migrations SQL versionnées et auditables.                                                            |
+| **Cache & Queues**         | **Redis 7+** (avec BullMQ)                         | Rate limiting distribué, invalidation de cache Delivery, file de tâches asynchrones (publication programmée, traitement d'images, webhooks).                                                    |
+| **Back-office Admin**      | **React 19 + Vite + TypeScript**                   | Écosystème riche pour l'éditeur (CKEditor 5 extensible), vue arbre drag-and-drop, formulaires dynamiques et plugins UI.                                                                         |
+| **Routing & Data (Admin)** | **TanStack Router + TanStack Query**               | Routing typé, gestion fine du cache serveur, optimistic updates maîtrisées, annulation de requêtes.                                                                                             |
+| **UI / Styling**           | **Tailwind CSS + Radix UI**                        | Composants accessibles (WAI-ARIA), zéro style imposé, personnalisation propre et maintenable.                                                                                                   |
+| **Front public**           | **Next.js (App Router)**                           | Cohérence 100 % React, SSR/ISR performant, gestion native du SEO (métadonnées dynamiques, sitemap, `hreflang`), revalidation à la demande.                                                      |
+| **Traitement Médias**      | **Sharp** + `file-type`                            | Détection des _magic bytes_ réels, ré-encodage sécurisé (suppression EXIF), génération WebP/AVIF.                                                                                               |
+| **Logging**                | **Pino**                                           | Logs structurés JSON très performants, redaction automatique des champs sensibles (mots de passe, tokens, cookies).                                                                             |
+| **Tests**                  | **Vitest + Supertest/Fastify inject + Playwright** | Tests unitaires rapides, tests d'intégration sur PostgreSQL réel, tests de sécurité dédiés et E2E.                                                                                              |
 
 ---
 
@@ -150,14 +150,14 @@ flowchart LR
 
 ### Principes de séparation des routes
 
-| Caractéristique | Admin Management API (`/api/v1/admin/*`) | Public Delivery API (`/api/v1/delivery/*`) |
-| :--- | :--- | :--- |
-| **Public cible** | Back-office Admin & intégrations privilégiées | Front Next.js, clients publics, apps mobiles |
-| **Authentification** | Obligatoire (Session cookie HttpOnly + CSRF, ou API Token scopé) | Anonyme par défaut (ou token de prévisualisation signé / session extranet) |
+| Caractéristique             | Admin Management API (`/api/v1/admin/*`)                                                | Public Delivery API (`/api/v1/delivery/*`)                                                                   |
+| :-------------------------- | :-------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
+| **Public cible**            | Back-office Admin & intégrations privilégiées                                           | Front Next.js, clients publics, apps mobiles                                                                 |
+| **Authentification**        | Obligatoire (Session cookie HttpOnly + CSRF, ou API Token scopé)                        | Anonyme par défaut (ou token de prévisualisation signé / session extranet)                                   |
 | **Visibilité des contenus** | Tous statuts (`DRAFT`, `IN_REVIEW`, `PUBLISHED`, `ARCHIVED`) selon politiques RBAC/ABAC | Uniquement `PUBLISHED` + `Location` visible (`hidden=false`, `invisible=false`) dans le sous-arbre du `Site` |
-| **Mutations** | `POST`, `PUT`, `PATCH`, `DELETE` | Strictement `GET` (lecture seule) |
-| **Cache HTTP** | `Cache-Control: no-store` | `ETag`, `Cache-Control` configurable, revalidation par tags |
-| **CORS** | Restreint strictement à l'origine du Back-office | Configurable par `Site` |
+| **Mutations**               | `POST`, `PUT`, `PATCH`, `DELETE`                                                        | Strictement `GET` (lecture seule)                                                                            |
+| **Cache HTTP**              | `Cache-Control: no-store`                                                               | `ETag`, `Cache-Control` configurable, revalidation par tags                                                  |
+| **CORS**                    | Restreint strictement à l'origine du Back-office                                        | Configurable par `Site`                                                                                      |
 
 ---
 
@@ -188,13 +188,13 @@ sequenceDiagram
     end
 ```
 
-* **Invalidation de cache (ISR)** : lorsqu'un contenu est publié, dépublié ou qu'une `Location` est déplacée/masquée, le worker envoie un webhook signé HMAC-SHA256 à `/api/revalidate` sur Next.js avec les tags de cache concernés (`location:{id}`, `content:{id}`, `site:{id}`).
-* **Prévisualisation sécurisée** : le Back-office demande un jeton de preview à usage limité (durée courte, signé, lié à `(contentId, versionNo, languageCode, userId)`), ouvrant le mode Draft de Next.js sans jamais exposer les brouillons publiquement.
+- **Invalidation de cache (ISR)** : lorsqu'un contenu est publié, dépublié ou qu'une `Location` est déplacée/masquée, le worker envoie un webhook signé HMAC-SHA256 à `/api/revalidate` sur Next.js avec les tags de cache concernés (`location:{id}`, `content:{id}`, `site:{id}`).
+- **Prévisualisation sécurisée** : le Back-office demande un jeton de preview à usage limité (durée courte, signé, lié à `(contentId, versionNo, languageCode, userId)`), ouvrant le mode Draft de Next.js sans jamais exposer les brouillons publiquement.
 
 ---
 
 ## 7. Stratégie d'évolution et scalabilité
 
-* **Stateless API** : aucune session en mémoire processus (état partagé dans PostgreSQL/Redis) permettant la montée en charge horizontale de `apps/api`.
-* **Recherche plein texte** : PostgreSQL Full-Text Search (`tsvector` + index GIN) en v1, avec interface `SearchEngineAdapter` permettant de brancher Meilisearch ou OpenSearch ultérieurement sans modifier les services métier.
-* **Observabilité** : corrélation de requêtes (`X-Request-Id`), logs JSON structurés Pino, endpoint `/health` (liveness) et `/ready` (readiness vérifiant PostgreSQL et Redis, protégé/interne).
+- **Stateless API** : aucune session en mémoire processus (état partagé dans PostgreSQL/Redis) permettant la montée en charge horizontale de `apps/api`.
+- **Recherche plein texte** : PostgreSQL Full-Text Search (`tsvector` + index GIN) en v1, avec interface `SearchEngineAdapter` permettant de brancher Meilisearch ou OpenSearch ultérieurement sans modifier les services métier.
+- **Observabilité** : corrélation de requêtes (`X-Request-Id`), logs JSON structurés Pino, endpoint `/health` (liveness) et `/ready` (readiness vérifiant PostgreSQL et Redis, protégé/interne).

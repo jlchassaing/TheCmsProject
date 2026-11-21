@@ -1,0 +1,39 @@
+{
+  "name": "the-cms-project",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CMS Headless modulaire en TypeScript, orienté sécurité, basé sur un arbre de Locations/Contents",
+  "license": "MIT",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:infra": "docker compose up -d postgres redis minio minio-init",
+    "dev:infra:down": "docker compose down",
+    "dev:api": "pnpm --filter @cms/api dev",
+    "dev:admin": "pnpm --filter @cms/admin dev",
+    "dev:web": "pnpm --filter @cms/web dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:security": "vitest run --testNamePattern=\"security|SECURITY\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "eslint": "^9.22.0",
+    "eslint-config-prettier": "^10.1.1",
+    "eslint-plugin-security": "^3.0.1",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vitest": "^5.1.1"
+  }
+}

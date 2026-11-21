@@ -1,0 +1,187 @@
+# =============================================================================
+# TheCmsProject — Configuration Docker Compose pour le développement et les tests
+# =============================================================================
+# Usage courant (infrastructure seule — API/Admin/Web lancés via pnpm) :
+#   docker compose up -d postgres redis minio minio-init
+#
+# Usage complet en conteneurs (profil `full`) :
+#   docker compose --profile full up -d --build
+#
+# SECURITY : Tous les ports publiés sont liés à 127.0.0.1 uniquement afin de ne
+#            pas exposer les services de développement sur le réseau local.
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cms_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_dev_postgres_password_min_16}
+      POSTGRES_DB: ${POSTGRES_DB:-cms_dev}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - cms_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-cms_dev} -d ${POSTGRES_DB:-cms_dev}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - cms_internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: cms-redis
+    restart: unless-stopped
+    command:
+      - 'redis-server'
+      - '--requirepass'
+      - '${REDIS_PASSWORD:-change_me_dev_redis_password_min_16}'
+      - '--appendonly'
+      - 'yes'
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - cms_redis_data:/data
+    healthcheck:
+      test:
+        ['CMD', 'redis-cli', '-a', '${REDIS_PASSWORD:-change_me_dev_redis_password_min_16}', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - cms_internal
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    container_name: cms-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-cms_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_dev_minio_password_min_16}
+    ports:
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
+    volumes:
+      - cms_minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - cms_internal
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-02-21T16-00-46Z
+    container_name: cms-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-cms_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_dev_minio_password_min_16}
+      S3_BUCKET: ${S3_BUCKET:-cms-media}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" &&
+      mc mb --ignore-existing \"local/$$S3_BUCKET\" &&
+      mc anonymous set none \"local/$$S3_BUCKET\" &&
+      echo 'MinIO private bucket ready.'
+      "
+    networks:
+      - cms_internal
+
+  api:
+    profiles: ['full']
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    container_name: cms-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-http://localhost:5173}
+      DELIVERY_ALLOWED_ORIGINS: ${DELIVERY_ALLOWED_ORIGINS:-http://localhost:3000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cms_dev}:${POSTGRES_PASSWORD:-change_me_dev_postgres_password_min_16}@postgres:5432/${POSTGRES_DB:-cms_dev}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-change_me_dev_redis_password_min_16}@redis:6379/0
+      JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-replace_with_at_least_32_random_characters_for_jwt_signing_key}
+      COOKIE_SECRET: ${COOKIE_SECRET:-replace_with_at_least_32_random_characters_for_cookie_signing}
+      DATA_ENCRYPTION_KEY_HEX: ${DATA_ENCRYPTION_KEY_HEX:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      REVALIDATION_WEBHOOK_SECRET: ${REVALIDATION_WEBHOOK_SECRET:-replace_with_at_least_32_random_characters_for_hmac_webhook}
+    ports:
+      - '127.0.0.1:4000:4000'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - cms_internal
+
+  admin:
+    profiles: ['full']
+    build:
+      context: .
+      dockerfile: docker/admin.Dockerfile
+    container_name: cms-admin
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '127.0.0.1:5173:8080'
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - cms_internal
+
+  web:
+    profiles: ['full']
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    container_name: cms-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      CMS_DELIVERY_API_URL: http://api:4000/api/v1/delivery
+      REVALIDATION_WEBHOOK_SECRET: ${REVALIDATION_WEBHOOK_SECRET:-replace_with_at_least_32_random_characters_for_hmac_webhook}
+    ports:
+      - '127.0.0.1:3000:3000'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - cms_internal
+
+volumes:
+  cms_postgres_data:
+  cms_redis_data:
+  cms_minio_data:
+
+networks:
+  cms_internal:
+    driver: bridge

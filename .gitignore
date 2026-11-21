@@ -1,0 +1,33 @@
+# Dépendances & caches
+node_modules/
+.pnpm-store/
+.turbo/
+
+# Builds & artefacts générés
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+apps/web/next-env.d.ts
+
+# Environnement & secrets (SECURITY : ne jamais versionner de secrets)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Stockage local médias de développement
+storage/
+uploads/
+
+# Logs & éditeurs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

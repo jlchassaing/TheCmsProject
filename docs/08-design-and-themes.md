@@ -8,10 +8,11 @@ Le système d'affichage de **TheCmsProject** repose sur une séparation claire e
 2. **Le `Design` (configuration hiérarchique d'assemblage)** : une pile ordonnée de thèmes appliquée à un **`Site`** (ou au **Back-office**) permettant de combiner et surcharger progressivement l'apparence sans duplication de code.
 
 ### Garanties clés
-* **Thème par défaut universel (`core.default`)** : il existe toujours un thème par défaut en bout de chaîne capable de rendre **n'importe quel `ContentType`** (y compris un type créé dynamiquement par un administrateur) ainsi que **tous les `FieldTypes`** et éléments d'interface standards.
-* **Personnalisation granulaire de toute l'interface** : n'importe quel élément (un layout de page, un fil d'Ariane, un rendu de `Content` en mode `full`/`card`/`line`, un `FieldType` précis, ou même un champ spécifique d'un `ContentType` donné) peut être surchargé par un thème sans toucher au reste.
-* **Héritage du Back-office (`core.admin`)** : le Back-office dispose de son propre thème `core.admin` qui **étend `core.default`**, et est piloté par un design dédié (`admin_design`) lui-même personnalisable (ex. branding entreprise / marque blanche).
-* **Application hiérarchique par `Site`** : chaque `Site` est associé à un `Design` regroupant 1..N thèmes évalués dans un ordre de priorité explicite.
+
+- **Thème par défaut universel (`core.default`)** : il existe toujours un thème par défaut en bout de chaîne capable de rendre **n'importe quel `ContentType`** (y compris un type créé dynamiquement par un administrateur) ainsi que **tous les `FieldTypes`** et éléments d'interface standards.
+- **Personnalisation granulaire de toute l'interface** : n'importe quel élément (un layout de page, un fil d'Ariane, un rendu de `Content` en mode `full`/`card`/`line`, un `FieldType` précis, ou même un champ spécifique d'un `ContentType` donné) peut être surchargé par un thème sans toucher au reste.
+- **Héritage du Back-office (`core.admin`)** : le Back-office dispose de son propre thème `core.admin` qui **étend `core.default`**, et est piloté par un design dédié (`admin_design`) lui-même personnalisable (ex. branding entreprise / marque blanche).
+- **Application hiérarchique par `Site`** : chaque `Site` est associé à un `Design` regroupant 1..N thèmes évalués dans un ordre de priorité explicite.
 
 ---
 
@@ -38,12 +39,12 @@ Le moteur `@cms/theme-engine` résout un composant de manière **déterministe e
 2. Il parcourt cette chaîne du thème **le plus prioritaire** au **moins prioritaire** (`core.default`).
 3. Pour chaque thème, il cherche du sélecteur **le plus spécifique** au **plus générique** :
 
-| Catégorie | Ordre de recherche dans un thème (du plus spécifique au plus générique) | Exemple concret |
-| :--- | :--- | :--- |
-| **Vue de `Content`** | 1. `content.{viewType}.{contentType}`<br>2. `content.{viewType}.default` | `content.full.article` -> `content.full.default` |
+| Catégorie                       | Ordre de recherche dans un thème (du plus spécifique au plus générique)                                                                        | Exemple concret                                                                                      |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
+| **Vue de `Content`**            | 1. `content.{viewType}.{contentType}`<br>2. `content.{viewType}.default`                                                                       | `content.full.article` -> `content.full.default`                                                     |
 | **Template de champ (`Field`)** | 1. `field.{fieldType}.{contentType}.{fieldIdentifier}`<br>2. `field.{fieldType}.{contentType}`<br>3. `field.{fieldType}`<br>4. `field.default` | `field.core.text.article.title` -> `field.core.text.article` -> `field.core.text` -> `field.default` |
-| **Layout / Structure** | `layout.{slot}` | `layout.shell`, `layout.header`, `layout.footer`, `layout.error.404` |
-| **Élément d'interface (UI)** | `ui.{component}` | `ui.breadcrumb`, `ui.navigation`, `ui.pagination`, `ui.card`, `ui.tree-node` |
+| **Layout / Structure**          | `layout.{slot}`                                                                                                                                | `layout.shell`, `layout.header`, `layout.footer`, `layout.error.404`                                 |
+| **Élément d'interface (UI)**    | `ui.{component}`                                                                                                                               | `ui.breadcrumb`, `ui.navigation`, `ui.pagination`, `ui.card`, `ui.tree-node`                         |
 
 > **Conséquence directe** : lorsqu'un administrateur crée un nouveau `ContentType` `evenement` sans qu'aucun développeur n'ait encore écrit `content.full.evenement`, le moteur résout automatiquement `content.full.default` (issu du thème le plus prioritaire ou de `core.default`), qui parcourt les champs définis sur `evenement` et les rend chacun via leur template de champ (`field.core.text`, `field.core.datetime`, `field.core.rich_text`, etc.).
 
@@ -62,12 +63,12 @@ core.default (tokens)
 
 ## 3. Architecture des packages
 
-| Package | Rôle |
-| :--- | :--- |
-| **`packages/theme-engine`** (`@cms/theme-engine`) | Contrats TypeScript (`CmsThemeDefinition`, `DesignConfig`, `TemplateKey`), algorithme de résolution hiérarchique, fusion des Design Tokens, `<ThemeProvider>` React, hook `useThemeTemplate()`, `<ContentRenderer />`, `<FieldRenderer />` et `ErrorBoundary` de fallback. |
-| **`packages/theme-default`** (`@cms/theme-default`) | Implémente le thème universel **`core.default`** : Design Tokens de référence, layouts standards, vues génériques `content.{full,card,line,embed}.default`, templates par défaut pour tous les `FieldTypes` officiels, et primitives UI. |
-| **`packages/theme-admin`** (`@cms/theme-admin`) | Implémente le thème **`core.admin`** (`extends: 'core.default'`) : spécialise le shell Back-office, l'arbre de `Locations`, les barres d'outils, l'inspecteur de contenu et les templates d'édition/aperçu. |
-| **Plugins thèmes externes** (`plugins/theme-*`) | Tout plugin disposant de la capacité `theme:register` peut enregistrer un ou plusieurs thèmes utilisables dans n'importe quel `Design`. |
+| Package                                             | Rôle                                                                                                                                                                                                                                                                       |
+| :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`packages/theme-engine`** (`@cms/theme-engine`)   | Contrats TypeScript (`CmsThemeDefinition`, `DesignConfig`, `TemplateKey`), algorithme de résolution hiérarchique, fusion des Design Tokens, `<ThemeProvider>` React, hook `useThemeTemplate()`, `<ContentRenderer />`, `<FieldRenderer />` et `ErrorBoundary` de fallback. |
+| **`packages/theme-default`** (`@cms/theme-default`) | Implémente le thème universel **`core.default`** : Design Tokens de référence, layouts standards, vues génériques `content.{full,card,line,embed}.default`, templates par défaut pour tous les `FieldTypes` officiels, et primitives UI.                                   |
+| **`packages/theme-admin`** (`@cms/theme-admin`)     | Implémente le thème **`core.admin`** (`extends: 'core.default'`) : spécialise le shell Back-office, l'arbre de `Locations`, les barres d'outils, l'inspecteur de contenu et les templates d'édition/aperçu.                                                                |
+| **Plugins thèmes externes** (`plugins/theme-*`)     | Tout plugin disposant de la capacité `theme:register` peut enregistrer un ou plusieurs thèmes utilisables dans n'importe quel `Design`.                                                                                                                                    |
 
 ### Contrat d'un thème (`@cms/theme-engine`)
 
@@ -100,20 +101,20 @@ export const corporateTheme: CmsThemeDefinition = {
 
 ## 4. Intégration Back-end, Admin & Front public
 
-* **Base de données** :
-  * Table `designs` stockant `identifier`, `name`, `target` (`'site' | 'admin'`), `themes` (tableau ordonné d'identifiants de thèmes allowlistés), et `token_overrides` (`jsonb`).
-  * La table `sites` référence `design_id` (FK -> `designs.id`).
-* **Delivery API** :
-  * Lors de la résolution d'une requête site (`/api/v1/delivery/resolve`), la réponse inclut la configuration publique du `Design` actif du site (liste ordonnée d'identifiants de thèmes + `tokenOverrides` déjà validés).
-* **Front public Next.js (`apps/web`)** :
-  * Lit le `Design` renvoyé par la Delivery API, initialise le `ThemeResolver` avec les thèmes chargés en lazy-loading, injecte les variables CSS de manière compatible CSP, et rend les contenus via `<ContentRenderer />` et `<FieldRenderer />`.
-* **Back-office Admin (`apps/admin`)** :
-  * Charge le design système `admin_design` (par défaut `['core.admin', 'core.default']`).
-  * Fournit un écran d'administration **Designs & Thèmes** permettant de :
-    * Visualiser les thèmes installés et leurs templates/capacités,
-    * Créer/modifier un `Design` en ordonnant visuellement la pile de thèmes (drag-and-drop),
-    * Ajuster les Design Tokens autorisés avec aperçu immédiat,
-    * Associer un `Design` à chaque `Site` (ou personnaliser `admin_design`).
+- **Base de données** :
+  - Table `designs` stockant `identifier`, `name`, `target` (`'site' | 'admin'`), `themes` (tableau ordonné d'identifiants de thèmes allowlistés), et `token_overrides` (`jsonb`).
+  - La table `sites` référence `design_id` (FK -> `designs.id`).
+- **Delivery API** :
+  - Lors de la résolution d'une requête site (`/api/v1/delivery/resolve`), la réponse inclut la configuration publique du `Design` actif du site (liste ordonnée d'identifiants de thèmes + `tokenOverrides` déjà validés).
+- **Front public Next.js (`apps/web`)** :
+  - Lit le `Design` renvoyé par la Delivery API, initialise le `ThemeResolver` avec les thèmes chargés en lazy-loading, injecte les variables CSS de manière compatible CSP, et rend les contenus via `<ContentRenderer />` et `<FieldRenderer />`.
+- **Back-office Admin (`apps/admin`)** :
+  - Charge le design système `admin_design` (par défaut `['core.admin', 'core.default']`).
+  - Fournit un écran d'administration **Designs & Thèmes** permettant de :
+    - Visualiser les thèmes installés et leurs templates/capacités,
+    - Créer/modifier un `Design` en ordonnant visuellement la pile de thèmes (drag-and-drop),
+    - Ajuster les Design Tokens autorisés avec aperçu immédiat,
+    - Associer un `Design` à chaque `Site` (ou personnaliser `admin_design`).
 
 ---
 
@@ -122,9 +123,9 @@ export const corporateTheme: CmsThemeDefinition = {
 1. **Zéro exécution de code uploadé (anti-SSTI / anti-RCE)** : les thèmes sont des modules TypeScript/React déclarés dans l'allowlist serveur/build (comme les plugins). Aucun template exécutable (JS, JSX, HTML brut arbitraire) ne peut être téléversé depuis l'interface web.
 2. **Validation stricte des `themes` d'un `Design`** : l'API Admin rejette toute référence à un identifiant de thème non enregistré dans le registre officiel (`allowlist`), ainsi que les cycles dans `extends`.
 3. **Prévention de l'injection CSS (`token_overrides`)** :
-   * Seules des clés de tokens prédéfinies (allowlist stricte) sont acceptées.
-   * Chaque valeur est validée par regex/Zod strict selon son type (couleur hex/rgb/hsl/oklch, longueur CSS numérique + unité autorisée, police issue d'une allowlist).
-   * Rejet impératif de tout motif dangereux (`url(`, `@import`, `expression(`, `;`, `{`, `}`, `</style`).
+   - Seules des clés de tokens prédéfinies (allowlist stricte) sont acceptées.
+   - Chaque valeur est validée par regex/Zod strict selon son type (couleur hex/rgb/hsl/oklch, longueur CSS numérique + unité autorisée, police issue d'une allowlist).
+   - Rejet impératif de tout motif dangereux (`url(`, `@import`, `expression(`, `;`, `{`, `}`, `</style`).
 4. **Compatibilité CSP stricte** : les variables CSS générées respectent la Content-Security-Policy (via nonce serveur côté Next.js ou feuille générée de façon sûre, jamais d'injection HTML brute).
 5. **Résilience par `ErrorBoundary`** : toute erreur d'exécution dans un template d'un thème surchargé est capturée proprement, journalisée côté serveur/monitoring et bascule automatiquement sur le template du thème parent ou `core.default` sans exposer de stack trace au visiteur.
 6. **Gouvernance RBAC & Audit** : la création/modification d'un `Design` ou son affectation à un `Site` requiert des politiques dédiées (`design:manage`, `site:configure`) et génère une entrée dans `audit_logs`.
