@@ -1,4 +1,8 @@
-import type { DesignConfigDto, FieldDefinitionDto } from '@cms/shared-types';
+import type {
+  DeliveryNavigationResponseDto,
+  DesignConfigDto,
+  FieldDefinitionDto,
+} from '@cms/shared-types';
 
 /** Réponse typée de la Public Delivery API (`/api/v1/delivery/resolve` ou `/preview`). */
 export type PublicDeliveryResponse =
@@ -78,6 +82,35 @@ export async function fetchDeliveryByPath(params: {
       return null;
     }
     return (await res.json()) as PublicDeliveryResponse;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Charge le chemin de fer complet et toutes les routes publiées du site (`GET /api/v1/delivery/navigation`).
+ */
+export async function fetchDeliveryNavigation(params: {
+  readonly host?: string;
+  readonly lang?: string;
+}): Promise<DeliveryNavigationResponseDto | null> {
+  const qs = new URLSearchParams();
+  if (params.lang) qs.set('lang', params.lang);
+  if (params.host) qs.set('site', params.host);
+  const query = qs.toString();
+
+  try {
+    const res = await fetch(
+      `${getDeliveryApiBaseUrl()}/api/v1/delivery/navigation${query ? `?${query}` : ''}`,
+      {
+        next: { revalidate: 60 },
+        headers: { Accept: 'application/json' },
+      },
+    );
+    if (!res.ok) {
+      return null;
+    }
+    return (await res.json()) as DeliveryNavigationResponseDto;
   } catch {
     return null;
   }

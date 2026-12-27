@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import type { ReactElement } from 'react';
 import { SitePageRenderer } from '../../components/SitePageRenderer';
-import { fetchDeliveryByPath, fetchDeliveryPreview } from '../../lib/delivery-client';
+import { getWebPageViewModel } from '../../lib/web-bff';
 
 interface PageProps {
   readonly params: Promise<{ readonly slug?: readonly string[] }>;
@@ -18,38 +18,38 @@ function buildRequestedPath(slug: readonly string[] | undefined): string {
 }
 
 /**
- * Génère les métadonnées SEO (`title`, `alternates.languages` hreflang, `robots: noindex` en preview).
+ * Génère les métadonnées SEO (`title`, `alternates.languages` hreflang, `robots: noindex` en preview)
+ * en partageant la même agrégation Web BFF (`cache()`) que le rendu de page.
  */
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const [{ slug }, query, hdrs] = await Promise.all([params, searchParams, headers()]);
   const host = hdrs.get('host') ?? undefined;
 
-  const data = query.preview
-    ? await fetchDeliveryPreview(query.preview)
-    : await fetchDeliveryByPath({
-        path: buildRequestedPath(slug),
-        ...(host ? { host } : {}),
-        ...(query.lang ? { lang: query.lang } : {}),
-      });
+  const bff = await getWebPageViewModel({
+    path: buildRequestedPath(slug),
+    ...(host ? { host } : {}),
+    ...(query.lang ? { lang: query.lang } : {}),
+    ...(query.preview ? { previewToken: query.preview } : {}),
+  });
 
-  if (!data || data.kind !== 'content') {
+  if (!bff || bff.kind !== 'page') {
     return { title: 'TheCmsProject' };
   }
 
+  const { page } = bff;
   return {
-    title: `${data.translation.name} — ${data.site.name}`,
+    title: `${page.translation.name} — ${page.site.name}`,
     alternates: {
-      canonical: data.location.canonicalUrl,
-      languages: data.alternateUrls,
+      canonical: page.location.canonicalUrl,
+      languages: page.alternateUrls,
     },
-    ...(data.isPreview ? { robots: { index: false, follow: false } } : {}),
+    ...(page.isPreview ? { robots: { index: false, follow: false } } : {}),
   };
 }
 
 /**
- * Route universelle Next.js App Router (`[[...slug]]`) consommant uniquement la Public Delivery API
- * (`/api/v1/delivery/*`) : SSR/ISR, multi-sites par `Host`, i18n, redirections 301 automatiques
- * et prévisualisation sécurisée de brouillon (`#20`).
+ * Route universelle Next.js App Router (`[[...slug]]`) consommant exclusivement le **Web BFF**
+ * (`getWebPageViewModel`), qui agrège les modules backend Delivery côté serveur (`#20`).
  */
 export default async function UniversalCmsPage({
   params,
@@ -59,15 +59,14 @@ export default async function UniversalCmsPage({
   const requestedPath = buildRequestedPath(slug);
   const host = hdrs.get('host') ?? undefined;
 
-  const data = query.preview
-    ? await fetchDeliveryPreview(query.preview)
-    : await fetchDeliveryByPath({
-        path: requestedPath,
-        ...(host ? { host } : {}),
-        ...(query.lang ? { lang: query.lang } : {}),
-      });
+  const bff = await getWebPageViewModel({
+    path: requestedPath,
+    ...(host ? { host } : {}),
+    ...(query.lang ? { lang: query.lang } : {}),
+    ...(query.preview ? { previewToken: query.preview } : {}),
+  });
 
-  if (!data) {
+  if (!bff) {
     // Page d'accueil de repli si l'API n'est pas démarrée (ex. rendu initial hors-ligne)
     if (requestedPath === '/') {
       return (
@@ -75,7 +74,7 @@ export default async function UniversalCmsPage({
           <h1>TheCmsProject — Front Public (Next.js)</h1>
           <p>
             Démarrez l&apos;API Core (<code>pnpm dev:api</code>) pour résoudre dynamiquement le site
-            principal depuis la Delivery API (<code>/api/v1/delivery/resolve</code>).
+            principal via le Web BFF.
           </p>
         </main>
       );
@@ -83,12 +82,12 @@ export default async function UniversalCmsPage({
     notFound();
   }
 
-  if (data.kind === 'redirect') {
-    if (data.status === 301) {
-      permanentRedirect(data.targetPath);
+  if (bff.kind === 'redirect') {
+    if (bff.status === 301) {
+      permanentRedirect(bff.targetPath);
     }
-    redirect(data.targetPath);
+    redirect(bff.targetPath);
   }
 
-  return <SitePageRenderer data={data} />;
+  return <SitePageRenderer data={bff.page} navigation={bff.navigation} />;
 }

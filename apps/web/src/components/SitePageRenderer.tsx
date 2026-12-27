@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, type ReactElement } from 'react';
+import type { DeliveryNavigationResponseDto } from '@cms/shared-types';
 import { coreDefaultTheme } from '@cms/theme-default';
 import { ContentRenderer, SlotRenderer, ThemeProvider, ThemeRegistry } from '@cms/theme-engine';
 import type { PublicDeliveryResponse } from '../lib/delivery-client';
@@ -10,12 +11,15 @@ type ResolvedContentPayload = Extract<PublicDeliveryResponse, { kind: 'content' 
 
 /**
  * Rendu thématisé d'une page publique résolue via la Delivery API (`#20`, `#24`).
- * Utilise le `DesignConfigDto` renvoyé par le Site (chaîne hiérarchique de thèmes + tokens CSS).
+ * Utilise le `DesignConfigDto` renvoyé par le Site (chaîne hiérarchique de thèmes + tokens CSS)
+ * et affiche le chemin de fer cliquable (`ui.sitemap`) chargé depuis `/api/v1/delivery/navigation`.
  */
 export function SitePageRenderer({
   data,
+  navigation,
 }: {
   readonly data: ResolvedContentPayload;
+  readonly navigation?: DeliveryNavigationResponseDto | null;
 }): ReactElement {
   const registry = useMemo(() => {
     const reg = new ThemeRegistry();
@@ -104,6 +108,17 @@ export function SitePageRenderer({
               </header>
             }
           />
+
+          {navigation?.tree ? (
+            <SlotRenderer
+              slotKey="ui.sitemap"
+              slotProps={{
+                tree: navigation.tree,
+                currentPublicId: data.location.publicId,
+                language: data.translation.languageCode,
+              }}
+            />
+          ) : null}
 
           {data.breadcrumbs.length > 0 ? (
             <SlotRenderer
