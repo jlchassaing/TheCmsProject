@@ -29,7 +29,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:security": "vitest run --testNamePattern=\"security|SECURITY|Security\""
+    "test:security": "vitest run --testNamePattern=\"security|SECURITY|Security\"",
+    "security:docker": "bash docker/scan-images.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
