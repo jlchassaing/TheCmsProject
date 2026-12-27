@@ -1,0 +1,92 @@
+name: Release npm Packages
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de release existant à empaqueter (ex. v1.0.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-pack:
+    name: Build, Verify & Publish Release Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (strict lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package versions
+        run: |
+          EXPECTED_VERSION="${RELEASE_TAG#v}"
+          BACKEND_VERSION="$(node -p "require('./packages/cms-backend/package.json').version")"
+          FRONTEND_VERSION="$(node -p "require('./packages/cms-frontend/package.json').version")"
+          if [ "$BACKEND_VERSION" != "$EXPECTED_VERSION" ] || [ "$FRONTEND_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "Version mismatch: tag=$RELEASE_TAG backend=$BACKEND_VERSION frontend=$FRONTEND_VERSION" >&2
+            exit 1
+          fi
+          echo "Verified package versions match tag $RELEASE_TAG"
+
+      - name: Run security audit, typecheck and test suites
+        run: |
+          pnpm audit --audit-level=high
+          pnpm typecheck
+          pnpm test:coverage
+          pnpm test:security
+
+      - name: Build and pack @thecmsproject/backend & @thecmsproject/frontend
+        run: |
+          pnpm pkg:build
+          pnpm pkg:pack
+          mkdir -p release-assets
+          mv packages/cms-backend/*.tgz packages/cms-frontend/*.tgz release-assets/
+          (cd release-assets && sha256sum *.tgz > SHA256SUMS.txt)
+          ls -lh release-assets/
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Upload tarballs as workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-packages-${{ inputs.tag || github.ref_name }}
+          path: release-assets/
+          retention-days: 30
+
+      - name: Attach packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --title "$RELEASE_TAG" \
+              --generate-notes
+          fi
