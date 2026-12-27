@@ -43,7 +43,7 @@ describe('SECURITY — M1 Crypto, 2FA TOTP, JWT, RBAC/ABAC PDP, Audit & Tree Inv
       expect(cipher.startsWith('v1:')).toBe(true);
       expect(decryptSecret(cipher, TEST_AES_KEY)).toBe('JBSWY3DPEHPK3PXP');
 
-      const tampered = `${cipher.slice(0, -2)}ff`;
+      const tampered = `${cipher.slice(0, -2)}${cipher.endsWith('ff') ? 'aa' : 'ff'}`;
       expect(() => decryptSecret(tampered, TEST_AES_KEY)).toThrow();
     });
   });
