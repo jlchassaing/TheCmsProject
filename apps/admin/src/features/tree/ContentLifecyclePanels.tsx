@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 
 import type { LocationDto } from '@cms/shared-types';
 import { adminApi, ApiProblemError, type ContentDetailsResponse } from '../../api/client';
 import { DedicatedFormView } from '../../components/AdminPrimitives';
+import { CrudIcon } from '../../components/CrudIcons';
+import { resolveNameSchemaPreview, useAdminI18n } from '../../i18n/admin-i18n';
 import {
   DynamicFieldInput,
   type FieldTypeUiRegistry,
@@ -102,10 +104,12 @@ export function MediaUploadFormView({
 
         <div className="cms-form-footer">
           <button type="button" onClick={onCancel} disabled={uploading}>
-            Annuler
+            <CrudIcon name="close" />
+            <span>Annuler</span>
           </button>
           <button type="submit" className="cms-btn-primary" disabled={!mediaFile || uploading}>
-            {uploading ? 'Téléversement en cours…' : 'Téléverser le média'}
+            <CrudIcon name="upload" />
+            <span>{uploading ? 'Téléversement en cours…' : 'Téléverser le média'}</span>
           </button>
         </div>
       </form>
@@ -119,14 +123,19 @@ export function MediaUploadFormView({
  */
 export function ContentVersionsAndWorkflowTab({
   contentDetails,
+  contentTypeNameSchema,
   fieldUiRegistry,
+  initialVersions,
   onChanged,
 }: {
   readonly contentDetails: ContentDetailsResponse;
+  readonly contentTypeNameSchema?: string | undefined;
   readonly fieldUiRegistry: FieldTypeUiRegistry;
+  readonly initialVersions?: Awaited<ReturnType<typeof adminApi.listContentVersions>> | undefined;
   readonly onChanged: () => Promise<void>;
 }): ReactElement {
   const queryClient = useQueryClient();
+  const { t } = useAdminI18n();
   const contentId = contentDetails.content.id;
 
   const [editingDraft, setEditingDraft] = useState(false);
@@ -155,6 +164,7 @@ export function ContentVersionsAndWorkflowTab({
   const versionsQuery = useQuery({
     queryKey: ['content-versions', contentId],
     queryFn: () => adminApi.listContentVersions(contentId),
+    ...(initialVersions ? { initialData: initialVersions } : {}),
   });
 
   const versions = versionsQuery.data ?? [];
@@ -237,7 +247,7 @@ export function ContentVersionsAndWorkflowTab({
     setFeedback(null);
     try {
       await adminApi.saveDraftTranslation(contentId, activeDraft.versionNo, selectedLang, {
-        name: draftName,
+        ...(draftName.trim().length > 0 ? { name: draftName.trim() } : {}),
         fields: draftFields,
         ...(changeNote.trim() ? { changeNote: changeNote.trim() } : {}),
       });
@@ -300,15 +310,21 @@ export function ContentVersionsAndWorkflowTab({
 
   // --- Vue dédiée d'édition / traduction du brouillon ---
   if (editingDraft && activeDraft) {
+    const trimmedSchema = (contentTypeNameSchema ?? '').trim();
+    const hasNameSchema = trimmedSchema.length > 0;
+    const computedDraftName = hasNameSchema
+      ? resolveNameSchemaPreview(trimmedSchema, draftFields)
+      : '';
+
     return (
       <DedicatedFormView
-        title={`Éditer le brouillon v${activeDraft.versionNo} (${selectedLang})`}
+        title={`${t('ver.editDraft', { no: activeDraft.versionNo })} (${selectedLang})`}
         description="Les versions publiées ou archivées restent immuables ; vos modifications n’impactent que ce brouillon."
-        backLabel="Retour aux versions & workflow"
+        backLabel={t('common.back')}
         onCancel={() => setEditingDraft(false)}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-          <strong>Langue :</strong>
+          <strong>{t('ver.addLanguage')} :</strong>
           {availableLanguages.map((lang) => (
             <button
               key={lang}
@@ -323,10 +339,10 @@ export function ContentVersionsAndWorkflowTab({
           <input
             type="text"
             aria-label="Code d’une autre langue (ex. de-DE)"
-            placeholder="Autre langue (ex. de-DE)"
+            placeholder="de-DE"
             value={customLangInput}
             onChange={(e) => setCustomLangInput(e.target.value)}
-            style={{ width: '12rem' }}
+            style={{ width: '10rem' }}
           />
           <button
             type="button"
@@ -338,7 +354,8 @@ export function ContentVersionsAndWorkflowTab({
               }
             }}
           >
-            + Langue
+            <CrudIcon name="create" />
+            <span>{t('ver.addLanguage')}</span>
           </button>
         </div>
 
@@ -349,15 +366,24 @@ export function ContentVersionsAndWorkflowTab({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
               <span>
-                Nom ({selectedLang}) <span aria-hidden="true">*</span>
+                {hasNameSchema
+                  ? t('tree.contentNameAuto', { schema: trimmedSchema })
+                  : `${t('tree.contentName')} (${selectedLang})`}{' '}
+                {!hasNameSchema ? <span aria-hidden="true">*</span> : null}
               </span>
               <input
                 type="text"
-                required
-                aria-required="true"
+                required={!hasNameSchema}
+                aria-required={!hasNameSchema || undefined}
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
+                placeholder={hasNameSchema ? t('tree.contentNameFallbackHint') : undefined}
               />
+              {hasNameSchema ? (
+                <small style={{ color: 'var(--cms-color-muted)' }}>
+                  {t('tree.contentNamePreview')} <strong>{computedDraftName || '—'}</strong>
+                </small>
+              ) : null}
             </label>
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
               Note de révision
@@ -382,10 +408,12 @@ export function ContentVersionsAndWorkflowTab({
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setEditingDraft(false)}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>{t('common.cancel')}</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Enregistrer la traduction ({selectedLang})
+              <CrudIcon name="save" />
+              <span>{t('ver.saveTranslation', { lang: selectedLang })}</span>
             </button>
           </div>
         </form>
@@ -421,7 +449,7 @@ export function ContentVersionsAndWorkflowTab({
                 className="cms-btn-primary"
                 onClick={() => setEditingDraft(true)}
               >
-                <span aria-hidden="true">✎</span>
+                <CrudIcon name="edit" />
                 <span>Éditer le brouillon v{activeDraft.versionNo}</span>
               </button>
             ) : (
@@ -430,7 +458,7 @@ export function ContentVersionsAndWorkflowTab({
                 className="cms-btn-primary"
                 onClick={() => void handleCreateDraft(undefined, true)}
               >
-                <span aria-hidden="true">+</span>
+                <CrudIcon name="create" />
                 <span>Créer &amp; éditer un nouveau brouillon</span>
               </button>
             )}
@@ -450,10 +478,13 @@ export function ContentVersionsAndWorkflowTab({
               {v.status !== 'DRAFT' ? (
                 <button
                   type="button"
+                  className="cms-btn-icon"
+                  title={t('ver.restoreDraft')}
+                  aria-label={`${t('ver.restoreDraft')} (v${v.versionNo})`}
                   onClick={() => void handleCreateDraft(v.versionNo, true)}
                   style={{ marginLeft: '0.5rem' }}
                 >
-                  Restaurer en brouillon
+                  <CrudIcon name="restore" />
                 </button>
               ) : null}
             </li>
@@ -477,20 +508,28 @@ export function ContentVersionsAndWorkflowTab({
               style={{ minWidth: '18rem' }}
             />
             <button type="button" onClick={() => void handleWorkflow('submit')}>
-              Soumettre en revue
+              <CrudIcon name="send" />
+              <span>Soumettre en revue</span>
             </button>
             <button type="button" onClick={() => void handleWorkflow('approve')}>
-              Approuver
+              <CrudIcon name="check" />
+              <span>Approuver</span>
             </button>
-            <button type="button" onClick={() => void handleWorkflow('reject')}>
-              Rejeter
+            <button
+              type="button"
+              className="cms-btn-danger"
+              onClick={() => void handleWorkflow('reject')}
+            >
+              <CrudIcon name="close" />
+              <span>Rejeter</span>
             </button>
             <button
               type="button"
               className="cms-btn-primary"
               onClick={() => void handleWorkflow('publish')}
             >
-              Publier maintenant
+              <CrudIcon name="check" />
+              <span>Publier maintenant</span>
             </button>
           </div>
 
@@ -514,7 +553,10 @@ export function ContentVersionsAndWorkflowTab({
                 onChange={(e) => setUnpublishAtLocal(e.target.value)}
               />
             </label>
-            <button type="submit">Enregistrer la programmation</button>
+            <button type="submit">
+              <CrudIcon name="save" />
+              <span>Enregistrer la programmation</span>
+            </button>
           </form>
         </section>
       ) : null}
@@ -547,7 +589,10 @@ export function ContentVersionsAndWorkflowTab({
                 </option>
               ))}
             </select>
-            <button type="submit">Calculer le Diff</button>
+            <button type="submit">
+              <CrudIcon name="read" />
+              <span>Calculer le Diff</span>
+            </button>
           </div>
           {diffResult.length > 0 ? (
             <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.875rem' }}>
@@ -575,9 +620,11 @@ export function ContentVersionsAndWorkflowTab({
  */
 export function LocationAliasesTab({
   activeLocation,
+  initialAliases,
   onChanged,
 }: {
   readonly activeLocation: LocationDto;
+  readonly initialAliases?: Awaited<ReturnType<typeof adminApi.listLocationAliases>> | undefined;
   readonly onChanged: () => Promise<void>;
 }): ReactElement {
   const queryClient = useQueryClient();
@@ -589,6 +636,7 @@ export function LocationAliasesTab({
   const aliasesQuery = useQuery({
     queryKey: ['location-aliases', activeLocation.publicId],
     queryFn: () => adminApi.listLocationAliases(activeLocation.publicId),
+    ...(initialAliases ? { initialData: initialAliases } : {}),
   });
 
   const handleSetAlias = async (e: FormEvent): Promise<void> => {
@@ -653,10 +701,12 @@ export function LocationAliasesTab({
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setAddingAlias(false)}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>Annuler</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Définir l&apos;URL canonique (+301)
+              <CrudIcon name="save" />
+              <span>Définir l&apos;URL canonique (+301)</span>
             </button>
           </div>
         </form>
@@ -679,7 +729,7 @@ export function LocationAliasesTab({
           URL Aliases &amp; Redirections 301 ({aliasesQuery.data?.length ?? 0})
         </h2>
         <button type="button" className="cms-btn-primary" onClick={() => setAddingAlias(true)}>
-          <span aria-hidden="true">+</span>
+          <CrudIcon name="create" />
           <span>Définir une URL canonique</span>
         </button>
       </div>

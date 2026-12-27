@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactElement } from 'react';
 import { adminApi, ApiProblemError } from '../../api/client';
 import { DedicatedFormView, PageActionBar, TabBar } from '../../components/AdminPrimitives';
+import { CrudIcon } from '../../components/CrudIcons';
+import { useAdminI18n } from '../../i18n/admin-i18n';
 
-type SitesViewMode = 'list' | 'create-site' | 'create-design';
+type SitesViewMode = 'list' | 'create-site' | 'edit-site' | 'create-design' | 'edit-design';
 type SitesTab = 'sites' | 'designs' | 'plugins';
 
 /**
@@ -12,6 +14,7 @@ type SitesTab = 'sites' | 'designs' | 'plugins';
  */
 export function SitesAndDesignsPanel(): ReactElement {
   const queryClient = useQueryClient();
+  const { t, pickLocalized } = useAdminI18n();
   const [viewMode, setViewMode] = useState<SitesViewMode>('list');
   const [activeTab, setActiveTab] = useState<SitesTab>('sites');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -27,39 +30,58 @@ export function SitesAndDesignsPanel(): ReactElement {
   const [siteDesignId, setSiteDesignId] = useState('default_site');
   const [siteHosts, setSiteHosts] = useState('corporate.localhost');
 
-  const sitesQuery = useQuery({ queryKey: ['sites'], queryFn: () => adminApi.listSites() });
-  const designsQuery = useQuery({ queryKey: ['designs'], queryFn: () => adminApi.listDesigns() });
-  const pluginsQuery = useQuery({ queryKey: ['plugins'], queryFn: () => adminApi.listPlugins() });
+  const sitesWorkspaceQuery = useQuery({
+    queryKey: ['bff-sites-workspace'],
+    queryFn: () => adminApi.getBffSitesWorkspace(),
+  });
+  const sitesQuery = { data: sitesWorkspaceQuery.data?.sites };
+  const designsQuery = { data: sitesWorkspaceQuery.data?.designs };
+  const pluginsQuery = { data: sitesWorkspaceQuery.data?.plugins };
 
-  const handleCreateDesign = async (e: FormEvent): Promise<void> => {
+  const handleSaveDesign = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setFeedback(null);
     const themes = designThemes
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
+    const tokenOverrides = primaryColor.trim()
+      ? { 'color-primary': primaryColor.trim() }
+      : undefined;
     try {
-      await adminApi.createDesign({
-        identifier: designId,
-        name: { 'fr-FR': designName },
-        target: 'site',
-        themes,
-        ...(primaryColor.trim()
-          ? { tokenOverrides: { 'color-primary': primaryColor.trim() } }
-          : {}),
-      });
+      if (viewMode === 'edit-design') {
+        await adminApi.updateDesign(designId, {
+          themes,
+          ...(tokenOverrides ? { tokenOverrides } : {}),
+        });
+        setFeedback(`Design « ${designId} » mis à jour.`);
+      } else {
+        await adminApi.createDesign({
+          identifier: designId,
+          name: { 'fr-FR': designName },
+          target: 'site',
+          themes,
+          ...(tokenOverrides ? { tokenOverrides } : {}),
+        });
+        setFeedback('Design hiérarchique créé avec succès.');
+      }
       setDesignId('');
       setDesignName('');
       setViewMode('list');
       setActiveTab('designs');
-      setFeedback('Design hiérarchique créé avec succès.');
-      await queryClient.invalidateQueries({ queryKey: ['designs'] });
+      await queryClient.invalidateQueries({ queryKey: ['bff-sites-workspace'] });
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur création Design.');
+      setFeedback(
+        err instanceof ApiProblemError
+          ? err.problem.detail
+          : viewMode === 'edit-design'
+            ? 'Erreur mise à jour Design.'
+            : 'Erreur création Design.',
+      );
     }
   };
 
-  const handleCreateSite = async (e: FormEvent): Promise<void> => {
+  const handleSaveSite = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setFeedback(null);
     const hostnames = siteHosts
@@ -67,24 +89,39 @@ export function SitesAndDesignsPanel(): ReactElement {
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     try {
-      await adminApi.createSite({
-        identifier: siteId,
-        name: siteName,
-        rootLocationPublicId: siteRootPublicId.trim(),
-        designIdentifier: siteDesignId,
-        hostnames,
-        defaultLanguage: 'fr-FR',
-        enabledLanguages: ['fr-FR', 'en-US'],
-      });
+      if (viewMode === 'edit-site') {
+        await adminApi.updateSite(siteId, {
+          name: siteName,
+          designIdentifier: siteDesignId,
+          hostnames,
+        });
+        setFeedback(`Site « ${siteId} » mis à jour.`);
+      } else {
+        await adminApi.createSite({
+          identifier: siteId,
+          name: siteName,
+          rootLocationPublicId: siteRootPublicId.trim(),
+          designIdentifier: siteDesignId,
+          hostnames,
+          defaultLanguage: 'fr-FR',
+          enabledLanguages: ['fr-FR', 'en-US'],
+        });
+        setFeedback('Site créé avec succès.');
+      }
       setSiteId('');
       setSiteName('');
       setSiteRootPublicId('');
       setViewMode('list');
       setActiveTab('sites');
-      setFeedback('Site créé avec succès.');
-      await queryClient.invalidateQueries({ queryKey: ['sites'] });
+      await queryClient.invalidateQueries({ queryKey: ['bff-sites-workspace'] });
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur création Site.');
+      setFeedback(
+        err instanceof ApiProblemError
+          ? err.problem.detail
+          : viewMode === 'edit-site'
+            ? 'Erreur mise à jour Site.'
+            : 'Erreur création Site.',
+      );
     }
   };
 
@@ -93,16 +130,21 @@ export function SitesAndDesignsPanel(): ReactElement {
     try {
       await adminApi.updateSite(identifier, { designIdentifier: nextDesign });
       setFeedback(`Design du site « ${identifier} » basculé sur « ${nextDesign} ».`);
-      await queryClient.invalidateQueries({ queryKey: ['sites'] });
+      await queryClient.invalidateQueries({ queryKey: ['bff-sites-workspace'] });
     } catch (err) {
       setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur mise à jour Site.');
     }
   };
 
-  if (viewMode === 'create-design') {
+  if (viewMode === 'create-design' || viewMode === 'edit-design') {
+    const isEditDesign = viewMode === 'edit-design';
     return (
       <DedicatedFormView
-        title="Créer un Design hiérarchique"
+        title={
+          isEditDesign
+            ? `Éditer le Design « ${designName || designId} »`
+            : 'Créer un Design hiérarchique'
+        }
         description="Ordonnez une pile de thèmes (fallback garanti sur core.default) et personnalisez les Design Tokens CSS validés."
         backLabel="Retour à Sites & Designs"
         onCancel={() => setViewMode('list')}
@@ -113,35 +155,41 @@ export function SitesAndDesignsPanel(): ReactElement {
           </div>
         ) : null}
 
-        <form onSubmit={(e) => void handleCreateDesign(e)} style={{ display: 'grid', gap: '1rem' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
-            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-              <span>
-                Identifiant (snake_case) <span aria-hidden="true">*</span>
-              </span>
-              <input
-                type="text"
-                required
-                aria-required="true"
-                placeholder="ex. corporate_site"
-                value={designId}
-                onChange={(e) => setDesignId(e.target.value)}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-              <span>
-                Nom du Design <span aria-hidden="true">*</span>
-              </span>
-              <input
-                type="text"
-                required
-                aria-required="true"
-                placeholder="ex. Design Corporate"
-                value={designName}
-                onChange={(e) => setDesignName(e.target.value)}
-              />
-            </label>
-          </div>
+        <form onSubmit={(e) => void handleSaveDesign(e)} style={{ display: 'grid', gap: '1rem' }}>
+          {isEditDesign ? (
+            <div style={{ fontSize: '0.875rem' }}>
+              Identifiant : <code>{designId}</code>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+              <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+                <span>
+                  Identifiant (snake_case) <span aria-hidden="true">*</span>
+                </span>
+                <input
+                  type="text"
+                  required
+                  aria-required="true"
+                  placeholder="ex. corporate_site"
+                  value={designId}
+                  onChange={(e) => setDesignId(e.target.value)}
+                />
+              </label>
+              <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+                <span>
+                  Nom du Design <span aria-hidden="true">*</span>
+                </span>
+                <input
+                  type="text"
+                  required
+                  aria-required="true"
+                  placeholder="ex. Design Corporate"
+                  value={designName}
+                  onChange={(e) => setDesignName(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
 
           <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
             <span>
@@ -168,10 +216,12 @@ export function SitesAndDesignsPanel(): ReactElement {
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setViewMode('list')}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>Annuler</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Créer le Design
+              <CrudIcon name={isEditDesign ? 'save' : 'create'} />
+              <span>{isEditDesign ? 'Enregistrer le Design' : 'Créer le Design'}</span>
             </button>
           </div>
         </form>
@@ -179,10 +229,11 @@ export function SitesAndDesignsPanel(): ReactElement {
     );
   }
 
-  if (viewMode === 'create-site') {
+  if (viewMode === 'create-site' || viewMode === 'edit-site') {
+    const isEditSite = viewMode === 'edit-site';
     return (
       <DedicatedFormView
-        title="Ajouter un Site (multi-racines)"
+        title={isEditSite ? `Éditer le Site « ${siteId} »` : 'Ajouter un Site (multi-racines)'}
         description="Associez une branche de l’arbre de Locations, un ou plusieurs domaines et un Design hiérarchique."
         backLabel="Retour à Sites & Designs"
         onCancel={() => setViewMode('list')}
@@ -193,21 +244,30 @@ export function SitesAndDesignsPanel(): ReactElement {
           </div>
         ) : null}
 
-        <form onSubmit={(e) => void handleCreateSite(e)} style={{ display: 'grid', gap: '1rem' }}>
+        <form onSubmit={(e) => void handleSaveSite(e)} style={{ display: 'grid', gap: '1rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
-            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-              <span>
-                Identifiant du site <span aria-hidden="true">*</span>
-              </span>
-              <input
-                type="text"
-                required
-                aria-required="true"
-                placeholder="ex. corporate"
-                value={siteId}
-                onChange={(e) => setSiteId(e.target.value)}
-              />
-            </label>
+            {isEditSite ? (
+              <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+                <span style={{ fontWeight: 500 }}>Identifiant du site</span>
+                <div style={{ display: 'flex', alignItems: 'center', minHeight: '2.45rem' }}>
+                  <code>{siteId}</code>
+                </div>
+              </div>
+            ) : (
+              <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+                <span>
+                  Identifiant du site <span aria-hidden="true">*</span>
+                </span>
+                <input
+                  type="text"
+                  required
+                  aria-required="true"
+                  placeholder="ex. corporate"
+                  value={siteId}
+                  onChange={(e) => setSiteId(e.target.value)}
+                />
+              </label>
+            )}
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
               <span>
                 Nom du site <span aria-hidden="true">*</span>
@@ -223,19 +283,21 @@ export function SitesAndDesignsPanel(): ReactElement {
             </label>
           </div>
 
-          <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-            <span>
-              UUID publicId de la Location racine <span aria-hidden="true">*</span>
-            </span>
-            <input
-              type="text"
-              required
-              aria-required="true"
-              placeholder="UUID d’un nœud site_root ou folder"
-              value={siteRootPublicId}
-              onChange={(e) => setSiteRootPublicId(e.target.value)}
-            />
-          </label>
+          {!isEditSite ? (
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              <span>
+                UUID publicId de la Location racine <span aria-hidden="true">*</span>
+              </span>
+              <input
+                type="text"
+                required
+                aria-required="true"
+                placeholder="UUID d’un nœud site_root ou folder"
+                value={siteRootPublicId}
+                onChange={(e) => setSiteRootPublicId(e.target.value)}
+              />
+            </label>
+          ) : null}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
@@ -266,10 +328,12 @@ export function SitesAndDesignsPanel(): ReactElement {
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setViewMode('list')}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>Annuler</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Créer le Site
+              <CrudIcon name={isEditSite ? 'save' : 'create'} />
+              <span>{isEditSite ? 'Enregistrer le Site' : 'Créer le Site'}</span>
             </button>
           </div>
         </form>
@@ -280,19 +344,24 @@ export function SitesAndDesignsPanel(): ReactElement {
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       <PageActionBar
-        title="Sites, Designs & Plugins"
-        subtitle="Administrez le multi-sites, la hiérarchie des thèmes et les plugins actifs de la plateforme."
+        title={t('sites.title')}
+        subtitle={t('sites.subtitle')}
         primaryAction={
           <button
             type="button"
             className="cms-btn-primary"
             onClick={() => {
               setFeedback(null);
+              setSiteId('');
+              setSiteName('');
+              setSiteRootPublicId('');
+              setSiteDesignId('default_site');
+              setSiteHosts('corporate.localhost');
               setViewMode('create-site');
             }}
           >
-            <span aria-hidden="true">+</span>
-            <span>Nouveau site</span>
+            <CrudIcon name="create" />
+            <span>{t('sites.newSite')}</span>
           </button>
         }
         secondaryActions={
@@ -300,11 +369,15 @@ export function SitesAndDesignsPanel(): ReactElement {
             type="button"
             onClick={() => {
               setFeedback(null);
+              setDesignId('');
+              setDesignName('');
+              setDesignThemes('acme.corporate, core.default');
+              setPrimaryColor('#0f766e');
               setViewMode('create-design');
             }}
           >
-            <span aria-hidden="true">+</span>
-            <span>Nouveau Design</span>
+            <CrudIcon name="create" />
+            <span>{t('sites.newDesign')}</span>
           </button>
         }
       />
@@ -316,13 +389,13 @@ export function SitesAndDesignsPanel(): ReactElement {
       ) : null}
 
       <TabBar<SitesTab>
-        label="Sections Sites, Designs et Plugins"
+        label={t('sites.title')}
         activeTab={activeTab}
         onSelect={setActiveTab}
         tabs={[
-          { id: 'sites', label: 'Sites', count: sitesQuery.data?.length ?? 0 },
-          { id: 'designs', label: 'Designs hiérarchiques', count: designsQuery.data?.length ?? 0 },
-          { id: 'plugins', label: 'Plugins chargés', count: pluginsQuery.data?.length ?? 0 },
+          { id: 'sites', label: t('sites.tab.sites'), count: sitesQuery.data?.length ?? 0 },
+          { id: 'designs', label: t('sites.tab.designs'), count: designsQuery.data?.length ?? 0 },
+          { id: 'plugins', label: t('sites.tab.plugins'), count: pluginsQuery.data?.length ?? 0 },
         ]}
       />
 
@@ -354,28 +427,48 @@ export function SitesAndDesignsPanel(): ReactElement {
                   <code>{site.enabledLanguages.join(', ')}</code>
                 </div>
               </div>
-              <label
-                style={{
-                  fontSize: '0.85rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                }}
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}
               >
-                Design appliqué :
-                <select
-                  value={site.designIdentifier}
-                  onChange={(e) => void handleSwitchSiteDesign(site.identifier, e.target.value)}
+                <label
+                  style={{
+                    fontSize: '0.85rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                  }}
                 >
-                  {(designsQuery.data ?? [])
-                    .filter((d) => d.target === 'site')
-                    .map((d) => (
-                      <option key={d.id} value={d.identifier}>
-                        {d.identifier} ({d.themes.join(' → ')})
-                      </option>
-                    ))}
-                </select>
-              </label>
+                  Design appliqué :
+                  <select
+                    value={site.designIdentifier}
+                    onChange={(e) => void handleSwitchSiteDesign(site.identifier, e.target.value)}
+                  >
+                    {(designsQuery.data ?? [])
+                      .filter((d) => d.target === 'site')
+                      .map((d) => (
+                        <option key={d.id} value={d.identifier}>
+                          {d.identifier} ({d.themes.join(' → ')})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="cms-btn-icon"
+                  title={`${t('common.edit')} ${site.name}`}
+                  aria-label={`${t('common.edit')} ${site.name}`}
+                  onClick={() => {
+                    setFeedback(null);
+                    setSiteId(site.identifier);
+                    setSiteName(site.name);
+                    setSiteDesignId(site.designIdentifier);
+                    setSiteHosts(site.hostnames.join(', '));
+                    setViewMode('edit-site');
+                  }}
+                >
+                  <CrudIcon name="edit" />
+                </button>
+              </div>
             </div>
           ))}
         </section>
@@ -390,11 +483,37 @@ export function SitesAndDesignsPanel(): ReactElement {
           {(designsQuery.data ?? []).map((d) => (
             <div key={d.id} className="cms-card" style={{ gap: '0.4rem' }}>
               <div
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                }}
               >
-                <strong>{d.name['fr-FR'] ?? d.identifier}</strong>
-                <code>{d.identifier}</code>
-                <span className="cms-badge cms-badge-info">cible : {d.target}</span>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+                >
+                  <strong>{pickLocalized(d.name, d.identifier)}</strong>
+                  <code>{d.identifier}</code>
+                  <span className="cms-badge cms-badge-info">cible : {d.target}</span>
+                </div>
+                <button
+                  type="button"
+                  className="cms-btn-icon"
+                  title={`${t('common.edit')} ${pickLocalized(d.name, d.identifier)}`}
+                  aria-label={`${t('common.edit')} ${pickLocalized(d.name, d.identifier)}`}
+                  onClick={() => {
+                    setFeedback(null);
+                    setDesignId(d.identifier);
+                    setDesignName(pickLocalized(d.name, d.identifier));
+                    setDesignThemes(d.themes.join(', '));
+                    setPrimaryColor(d.tokenOverrides['color-primary'] ?? '');
+                    setViewMode('edit-design');
+                  }}
+                >
+                  <CrudIcon name="edit" />
+                </button>
               </div>
               <div style={{ fontSize: '0.875rem' }}>
                 Chaîne de thèmes : <code>{d.themes.join(' → ')}</code>

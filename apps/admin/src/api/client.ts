@@ -15,6 +15,19 @@ export class ApiProblemError extends Error {
   }
 }
 
+/** Représentation d'un `ContentType` retournée par l'Admin API. */
+export interface AdminContentTypeDto {
+  readonly id: string;
+  readonly identifier: string;
+  readonly name: Record<string, string>;
+  readonly description?: Record<string, string>;
+  readonly nameSchema: string;
+  readonly isContainer: boolean;
+  readonly allowedChildTypes: readonly string[] | null;
+  readonly contentCount?: number;
+  readonly fields: readonly FieldDefinitionDto[];
+}
+
 /** Utilisateur retourné par `/auth/login` ou `/auth/refresh`. */
 export interface AdminSessionUser {
   readonly id: string;
@@ -50,7 +63,8 @@ export class AdminApiClient {
 
   public constructor(baseUrl?: string) {
     const envUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
-    this.baseUrl = (baseUrl ?? envUrl ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+    // Par défaut same-origin ('') via le proxy BFF (Vite en dev, Nginx en Docker)
+    this.baseUrl = (baseUrl ?? envUrl ?? '').replace(/\/$/, '');
   }
 
   /** Indique si un Access Token est actuellement présent en mémoire. */
@@ -152,26 +166,37 @@ export class AdminApiClient {
     return this.request('/api/v1/admin/sections');
   }
 
-  public async listFieldTypes(): Promise<{ readonly fieldTypes: readonly string[] }> {
+  public async listFieldTypes(): Promise<{
+    readonly fieldTypes: readonly string[];
+    readonly fieldTypeLabels?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  }> {
     return this.request('/api/v1/admin/field-types');
   }
 
-  public async listContentTypes(): Promise<
-    readonly {
-      id: string;
-      identifier: string;
-      name: Record<string, string>;
-      isContainer: boolean;
-      allowedChildTypes: readonly string[] | null;
-      fields: readonly FieldDefinitionDto[];
-    }[]
-  > {
+  public async listContentTypes(): Promise<readonly AdminContentTypeDto[]> {
     return this.request('/api/v1/admin/content-types');
   }
 
   public async createContentType(payload: Record<string, unknown>): Promise<unknown> {
     return this.request('/api/v1/admin/content-types', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async updateContentType(
+    identifier: string,
+    payload: {
+      readonly name?: Record<string, string>;
+      readonly description?: Record<string, string>;
+      readonly nameSchema?: string;
+      readonly isContainer?: boolean;
+      readonly allowedChildTypes?: readonly string[] | null;
+      readonly fields?: readonly Record<string, unknown>[];
+    },
+  ): Promise<AdminContentTypeDto> {
+    return this.request(`/api/v1/admin/content-types/${identifier}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     });
   }
@@ -183,10 +208,11 @@ export class AdminApiClient {
       readonly allowedChildTypes?: readonly string[] | null;
     },
   ): Promise<unknown> {
-    return this.request(`/api/v1/admin/content-types/${identifier}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
+    return this.updateContentType(identifier, payload);
+  }
+
+  public async deleteContentType(identifier: string): Promise<void> {
+    await this.request(`/api/v1/admin/content-types/${identifier}`, { method: 'DELETE' });
   }
 
   public async createContent(payload: {
@@ -194,7 +220,7 @@ export class AdminApiClient {
     readonly contentTypeIdentifier: string;
     readonly sectionId: string;
     readonly languageCode: string;
-    readonly name: string;
+    readonly name?: string;
     readonly fields: Record<string, unknown>;
   }): Promise<{ readonly content: ContentDto; readonly location: LocationDto }> {
     return this.request('/api/v1/admin/contents', {
@@ -380,7 +406,7 @@ export class AdminApiClient {
     versionNo: number,
     languageCode: string,
     payload: {
-      readonly name: string;
+      readonly name?: string;
       readonly fields: Record<string, unknown>;
       readonly changeNote?: string;
     },
@@ -502,6 +528,19 @@ export class AdminApiClient {
     });
   }
 
+  public async updateDesign(
+    identifier: string,
+    payload: {
+      readonly themes?: readonly string[];
+      readonly tokenOverrides?: Record<string, string>;
+    },
+  ): Promise<unknown> {
+    return this.request(`/api/v1/admin/designs/${identifier}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
   public async listSites(): Promise<
     readonly {
       id: string;
@@ -536,7 +575,14 @@ export class AdminApiClient {
 
   public async updateSite(
     identifier: string,
-    payload: { readonly designIdentifier?: string; readonly isActive?: boolean },
+    payload: {
+      readonly name?: string;
+      readonly designIdentifier?: string;
+      readonly hostnames?: readonly string[];
+      readonly defaultLanguage?: string;
+      readonly enabledLanguages?: readonly string[];
+      readonly isActive?: boolean;
+    },
   ): Promise<unknown> {
     return this.request(`/api/v1/admin/sites/${identifier}`, {
       method: 'PATCH',
@@ -564,6 +610,43 @@ export class AdminApiClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  // --- Admin BFF (Backend For Frontend) : endpoints agrégés par vue ---
+
+  public async getBffShell(): Promise<{
+    readonly sectionRoots: Awaited<ReturnType<AdminApiClient['getSectionRoots']>>;
+    readonly contentTypes: Awaited<ReturnType<AdminApiClient['listContentTypes']>>;
+    readonly sections: Awaited<ReturnType<AdminApiClient['listSections']>>;
+  }> {
+    return this.request('/api/v1/admin/bff/shell');
+  }
+
+  public async getBffLocationWorkspace(locationPublicId: string): Promise<{
+    readonly breadcrumbs: readonly LocationDto[];
+    readonly contentDetails: ContentDetailsResponse | null;
+    readonly versions: Awaited<ReturnType<AdminApiClient['listContentVersions']>>;
+    readonly aliases: Awaited<ReturnType<AdminApiClient['listLocationAliases']>>;
+  }> {
+    return this.request(`/api/v1/admin/bff/locations/${locationPublicId}/workspace`);
+  }
+
+  public async getBffSitesWorkspace(): Promise<{
+    readonly sites: Awaited<ReturnType<AdminApiClient['listSites']>>;
+    readonly designs: Awaited<ReturnType<AdminApiClient['listDesigns']>>;
+    readonly plugins: Awaited<ReturnType<AdminApiClient['listPlugins']>>;
+  }> {
+    return this.request('/api/v1/admin/bff/sites-workspace');
+  }
+
+  public async getBffRbacWorkspace(): Promise<{
+    readonly modules: Awaited<ReturnType<AdminApiClient['listPermissionModules']>>;
+    readonly roles: Awaited<ReturnType<AdminApiClient['listRoles']>>;
+    readonly users: Awaited<ReturnType<AdminApiClient['listUsers']>>;
+    readonly sections: Awaited<ReturnType<AdminApiClient['listSections']>>;
+    readonly userGroups: Awaited<ReturnType<AdminApiClient['listUserGroups']>>;
+  }> {
+    return this.request('/api/v1/admin/bff/rbac-workspace');
   }
 
   private async request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {

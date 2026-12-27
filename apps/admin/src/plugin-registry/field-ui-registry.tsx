@@ -2,6 +2,7 @@ import { lazy, Suspense, useId, type ComponentType, type ReactElement } from 're
 import type { RichTextFieldSettings } from '@cms/richtext-ckeditor';
 import type { FieldDefinitionDto } from '@cms/shared-types';
 import { ThemeErrorBoundary } from '@cms/theme-engine';
+import { useAdminI18n } from '../i18n/admin-i18n';
 
 /** Chargement paresseux de CKEditor 5 afin de ne pas alourdir le bundle initial du Back-office. */
 const LazyCkEditorField = lazy(async () => {
@@ -238,8 +239,10 @@ export function DynamicFieldInput({
   readonly onChange: (next: unknown) => void;
 }): ReactElement {
   const inputId = useId();
+  const { pickLocalized, getFieldTypeLabel } = useAdminI18n();
   const InputComponent = registry.getInput(definition.fieldType);
-  const label = definition.label['fr-FR'] ?? definition.identifier;
+  const label = pickLocalized(definition.label, definition.identifier);
+  const fieldTypeLabel = getFieldTypeLabel(definition.fieldType);
 
   return (
     <div style={{ display: 'grid', gap: '0.35rem' }}>
@@ -252,7 +255,7 @@ export function DynamicFieldInput({
           </span>
         ) : null}{' '}
         <small style={{ fontWeight: 400, color: 'var(--cms-color-muted)' }}>
-          ({definition.fieldType})
+          ({fieldTypeLabel})
         </small>
       </label>
       <ThemeErrorBoundary

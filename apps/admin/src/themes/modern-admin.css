@@ -11,12 +11,15 @@
   --cms-color-surface-subtle: #f8fafc;
   --cms-color-text: #0f172a !important;
   --cms-color-muted: #475569 !important;
-  --cms-color-primary: #3730a3 !important; /* Indigo 800 — contraste 9.4:1 avec #ffffff */
+  --cms-color-primary: #3730a3 !important;
+  /* Indigo 800 — contraste 9.4:1 avec #ffffff */
   --cms-color-primary-hover: #312e81;
   --cms-on-primary: #ffffff;
-  --cms-color-border: #94a3b8 !important; /* Contraste non-textuel >= 3:1 sur #ffffff */
+  --cms-color-border: #94a3b8 !important;
+  /* Contraste non-textuel >= 3:1 sur #ffffff */
   --cms-input-bg: #ffffff;
-  --cms-input-border: #64748b; /* Contraste 4.6:1 sur #ffffff */
+  --cms-input-border: #64748b;
+  /* Contraste 4.6:1 sur #ffffff */
   --cms-btn-secondary-bg: #ffffff;
   --cms-btn-secondary-hover: #e2e8f0;
   --cms-btn-secondary-text: #0f172a;
@@ -47,19 +50,23 @@
   --cms-color-surface: #111827 !important;
   --cms-color-surface-subtle: #1e293b;
   --cms-color-text: #f8fafc !important;
-  --cms-color-muted: #cbd5e1 !important; /* Contraste 11.5:1 sur #111827 */
-  --cms-color-primary: #818cf8 !important; /* Indigo 400 — contraste 7.8:1 avec #0b1120 */
+  --cms-color-muted: #cbd5e1 !important;
+  /* Contraste 11.5:1 sur #111827 */
+  --cms-color-primary: #818cf8 !important;
+  /* Indigo 400 — contraste 7.8:1 avec #0b1120 */
   --cms-color-primary-hover: #a5b4fc;
   --cms-on-primary: #0b1120;
   --cms-color-border: #475569 !important;
   --cms-input-bg: #0f172a;
-  --cms-input-border: #64748b; /* Contraste 3.9:1 sur #0f172a */
+  --cms-input-border: #64748b;
+  /* Contraste 3.9:1 sur #0f172a */
   --cms-btn-secondary-bg: #1e293b;
   --cms-btn-secondary-hover: #334155;
   --cms-btn-secondary-text: #f8fafc;
   --cms-selected-bg: #312e81;
   --cms-selected-text: #eef2ff;
-  --cms-focus-ring: #fbbf24; /* Ambre haute visibilité 11:1 sur fond sombre */
+  --cms-focus-ring: #fbbf24;
+  /* Ambre haute visibilité 11:1 sur fond sombre */
   --cms-focus-offset-bg: #0b1120;
   --cms-badge-ok-bg: #064e3b;
   --cms-badge-ok-text: #d1fae5;
@@ -169,27 +176,101 @@ body {
   color: var(--cms-color-primary);
 }
 
+.cms-admin-nav-rail {
+  background: var(--cms-color-surface);
+  border-right: 1px solid var(--cms-color-border);
+  padding: 1rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  overflow-y: auto;
+}
+
+.cms-nav-group {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cms-nav-group-title {
+  padding: 0 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cms-color-muted);
+}
+
 .cms-admin-nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+[data-cms-design='admin_modern_design'] .cms-nav-btn {
+  width: 100%;
+  justify-content: flex-start;
+  border-color: transparent;
+  background: transparent;
+  padding: 0.5rem 0.7rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+[data-cms-design='admin_modern_design'] .cms-nav-btn:hover:not(:disabled) {
+  background: var(--cms-color-surface-subtle);
+  border-color: var(--cms-color-border);
+}
+
+.cms-admin-nav-rail--collapsed {
+  padding: 0.75rem 0.4rem;
+  gap: 0.65rem;
+}
+
+.cms-nav-divider {
+  width: 100%;
+  margin: 0.1rem 0;
+  border: none;
+  border-top: 1px solid var(--cms-color-border);
+}
+
+[data-cms-design='admin_modern_design'] .cms-nav-collapse-btn {
+  color: var(--cms-color-muted);
+  font-size: 0.8rem;
+  border-color: var(--cms-color-border);
+}
+
+[data-cms-design='admin_modern_design'] .cms-admin-nav-rail--collapsed .cms-nav-btn {
+  justify-content: center;
+  padding: 0.5rem;
+}
+
+.cms-admin-nav-rail--collapsed .cms-nav-group-title,
+.cms-admin-nav-rail--collapsed .cms-nav-label {
+  display: none;
 }
 
 .cms-admin-body {
   display: grid;
-  grid-template-columns: minmax(260px, 310px) minmax(0, 1fr);
+  grid-template-columns: 220px minmax(240px, 290px) minmax(0, 1fr);
   min-height: 0;
 }
 
 .cms-admin-body--no-sidebar {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.cms-admin-body--nav-collapsed {
+  grid-template-columns: 64px minmax(240px, 290px) minmax(0, 1fr);
+}
+
+.cms-admin-body--no-sidebar.cms-admin-body--nav-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
 }
 
 .cms-admin-sidebar {
-  background: var(--cms-color-surface);
+  background: var(--cms-color-surface-subtle);
   border-right: 1px solid var(--cms-color-border);
-  padding: 1.15rem;
+  padding: 1.1rem;
   overflow-y: auto;
 }
 
@@ -214,8 +295,37 @@ body {
 
 /* --- RGAA 10.4 : Responsive & Zoom 200 % sans perte de contenu ni scroll horizontal --- */
 @media (max-width: 960px) {
-  .cms-admin-body {
+  .cms-admin-body,
+  .cms-admin-body--no-sidebar,
+  .cms-admin-body--nav-collapsed,
+  .cms-admin-body--no-sidebar.cms-admin-body--nav-collapsed {
     grid-template-columns: 1fr;
+  }
+
+  .cms-nav-collapse-btn,
+  .cms-nav-divider {
+    display: none;
+  }
+
+  .cms-admin-nav-rail--collapsed .cms-nav-group-title,
+  .cms-admin-nav-rail--collapsed .cms-nav-label {
+    display: inline;
+  }
+
+  .cms-admin-nav-rail {
+    border-right: none;
+    border-bottom: 1px solid var(--cms-color-border);
+    padding: 0.75rem 1rem;
+    gap: 0.65rem;
+  }
+
+  .cms-admin-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  [data-cms-design='admin_modern_design'] .cms-nav-btn {
+    width: auto;
   }
 
   .cms-admin-sidebar {
@@ -263,6 +373,24 @@ body {
 [data-cms-design='admin_modern_design'] button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Boutons inline dans le fil d'Ariane (cliquables comme dans la version Web) */
+[data-cms-design='admin_modern_design'] button.cms-breadcrumb-btn {
+  display: inline;
+  min-height: auto;
+  padding: 0.1rem 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--cms-color-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-cms-design='admin_modern_design'] button.cms-breadcrumb-btn:hover:not(:disabled) {
+  background: var(--cms-color-surface-subtle);
+  border-color: transparent;
 }
 
 /* Boutons primaires & soumission de formulaires */
@@ -575,6 +703,31 @@ body {
   border-radius: 999px;
   background: var(--cms-color-surface-subtle);
   border: 1px solid var(--cms-color-border);
+}
+
+.cms-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* Boutons d'action compacts en icône seule (tableaux, lignes de liste, champs) */
+[data-cms-design='admin_modern_design'] button.cms-btn-icon {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.4rem;
+}
+
+/* Libellés adaptatifs : affichés quand la largeur est suffisante, réduits à l'icône sinon */
+@media (max-width: 1180px) {
+  .cms-btn-label-responsive {
+    display: none;
+  }
+
+  [data-cms-design='admin_modern_design'] button:has(> .cms-btn-label-responsive) {
+    min-width: 2.35rem;
+    padding: 0.45rem;
+  }
 }
 
 /* Boutons d'action destructive (contraste AA clair & sombre) */

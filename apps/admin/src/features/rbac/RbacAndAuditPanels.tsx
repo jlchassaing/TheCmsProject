@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactElement } from 'react';
+import type { LocationDto } from '@cms/shared-types';
 import { adminApi, ApiProblemError } from '../../api/client';
 import { DedicatedFormView, PageActionBar, TabBar } from '../../components/AdminPrimitives';
+import { CrudIcon } from '../../components/CrudIcons';
+import { useAdminI18n } from '../../i18n/admin-i18n';
 
 type RbacViewMode = 'list' | 'create-role' | 'create-user' | 'assign-role';
 type RbacTab = 'roles' | 'groups' | 'users';
@@ -11,8 +14,13 @@ type RbacTab = 'roles' | 'groups' | 'users';
  * (`+ Nouveau rôle`, `+ Nouvel utilisateur`, `Attribuer un rôle`), onglets clairs et
  * formulaires isolés dans des vues à part.
  */
-export function RbacPanel(): ReactElement {
+export function RbacPanel({
+  selectedLocation = null,
+}: {
+  readonly selectedLocation?: LocationDto | null;
+} = {}): ReactElement {
   const queryClient = useQueryClient();
+  const { t } = useAdminI18n();
   const [viewMode, setViewMode] = useState<RbacViewMode>('list');
   const [activeTab, setActiveTab] = useState<RbacTab>('roles');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -33,23 +41,21 @@ export function RbacPanel(): ReactElement {
   const [assignGroupId, setAssignGroupId] = useState('');
   const [assignUserId, setAssignUserId] = useState('');
 
-  const modulesQuery = useQuery({
-    queryKey: ['permission-modules'],
-    queryFn: () => adminApi.listPermissionModules(),
+  const rbacWorkspaceQuery = useQuery({
+    queryKey: ['bff-rbac-workspace'],
+    queryFn: () => adminApi.getBffRbacWorkspace(),
   });
-  const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: () => adminApi.listRoles() });
-  const usersQuery = useQuery({ queryKey: ['users'], queryFn: () => adminApi.listUsers() });
-  const sectionsQuery = useQuery({
-    queryKey: ['sections'],
-    queryFn: () => adminApi.listSections(),
-  });
-  const groupsQuery = useQuery({
-    queryKey: ['user-groups'],
-    queryFn: () => adminApi.listUserGroups(),
-  });
+  const modulesQuery = { data: rbacWorkspaceQuery.data?.modules };
+  const rolesQuery = { data: rbacWorkspaceQuery.data?.roles };
+  const usersQuery = { data: rbacWorkspaceQuery.data?.users };
+  const sectionsQuery = { data: rbacWorkspaceQuery.data?.sections };
+  const groupsQuery = { data: rbacWorkspaceQuery.data?.userGroups };
 
   const activeModuleSpec = modulesQuery.data?.find((m) => m.module === selectedModule);
   const sectionNameById = new Map((sectionsQuery.data ?? []).map((s) => [s.id, s.identifier]));
+  const selectedGroup = selectedLocation
+    ? ((groupsQuery.data ?? []).find((g) => g.contentId === selectedLocation.contentId) ?? null)
+    : null;
 
   const handleCreateScopedRole = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -78,7 +84,7 @@ export function RbacPanel(): ReactElement {
       setViewMode('list');
       setActiveTab('roles');
       setFeedback('Rôle RBAC/ABAC créé avec succès.');
-      await queryClient.invalidateQueries({ queryKey: ['roles'] });
+      await queryClient.invalidateQueries({ queryKey: ['bff-rbac-workspace'] });
     } catch (err) {
       setFeedback(err instanceof ApiProblemError ? err.problem.detail : 'Erreur création rôle.');
     }
@@ -101,7 +107,7 @@ export function RbacPanel(): ReactElement {
       setViewMode('list');
       setActiveTab('users');
       setFeedback('Compte utilisateur créé avec succès (hachage Argon2id).');
-      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await queryClient.invalidateQueries({ queryKey: ['bff-rbac-workspace'] });
     } catch (err) {
       setFeedback(
         err instanceof ApiProblemError ? err.problem.detail : 'Erreur création utilisateur.',
@@ -117,7 +123,7 @@ export function RbacPanel(): ReactElement {
       setViewMode('list');
       setActiveTab('groups');
       setFeedback('Rôle associé au groupe (hérité par tous ses membres).');
-      await queryClient.invalidateQueries({ queryKey: ['user-groups'] });
+      await queryClient.invalidateQueries({ queryKey: ['bff-rbac-workspace'] });
     } catch (err) {
       setFeedback(
         err instanceof ApiProblemError ? err.problem.detail : 'Erreur attribution groupe.',
@@ -250,10 +256,12 @@ export function RbacPanel(): ReactElement {
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setViewMode('list')}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>Annuler</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Créer le rôle
+              <CrudIcon name="create" />
+              <span>Créer le rôle</span>
             </button>
           </div>
         </form>
@@ -335,10 +343,12 @@ export function RbacPanel(): ReactElement {
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setViewMode('list')}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>Annuler</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Créer l&apos;utilisateur
+              <CrudIcon name="create" />
+              <span>Créer l&apos;utilisateur</span>
             </button>
           </div>
         </form>
@@ -394,7 +404,8 @@ export function RbacPanel(): ReactElement {
                 disabled={!assignRoleId || !assignGroupId}
                 onClick={() => void handleAssignToGroup()}
               >
-                Attribuer au groupe
+                <CrudIcon name="check" />
+                <span>Attribuer au groupe</span>
               </button>
             </div>
 
@@ -418,14 +429,16 @@ export function RbacPanel(): ReactElement {
                 disabled={!assignRoleId || !assignUserId}
                 onClick={() => void handleAssignToUser()}
               >
-                Attribuer à l&apos;utilisateur
+                <CrudIcon name="check" />
+                <span>Attribuer à l&apos;utilisateur</span>
               </button>
             </div>
           </div>
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setViewMode('list')}>
-              Retour
+              <CrudIcon name="back" />
+              <span>Retour</span>
             </button>
           </div>
         </div>
@@ -436,8 +449,8 @@ export function RbacPanel(): ReactElement {
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       <PageActionBar
-        title="Rôles, Groupes & Utilisateurs"
-        subtitle="Gérez les permissions par modules/fonctions, les limitations ABAC et les attributions aux groupes (/1/2/) ou comptes."
+        title={t('rbac.title')}
+        subtitle={t('rbac.subtitle')}
         primaryAction={
           <button
             type="button"
@@ -447,8 +460,8 @@ export function RbacPanel(): ReactElement {
               setViewMode('create-role');
             }}
           >
-            <span aria-hidden="true">+</span>
-            <span>Nouveau rôle</span>
+            <CrudIcon name="create" />
+            <span>{t('rbac.newRole')}</span>
           </button>
         }
         secondaryActions={
@@ -460,8 +473,8 @@ export function RbacPanel(): ReactElement {
                 setViewMode('create-user');
               }}
             >
-              <span aria-hidden="true">+</span>
-              <span>Nouvel utilisateur</span>
+              <CrudIcon name="create" />
+              <span>{t('rbac.newUser')}</span>
             </button>
             <button
               type="button"
@@ -470,8 +483,8 @@ export function RbacPanel(): ReactElement {
                 setViewMode('assign-role');
               }}
             >
-              <span aria-hidden="true">⇄</span>
-              <span>Attribuer un rôle</span>
+              <CrudIcon name="swap" />
+              <span>{t('rbac.assignRole')}</span>
             </button>
           </>
         }
@@ -483,14 +496,51 @@ export function RbacPanel(): ReactElement {
         </div>
       ) : null}
 
+      {selectedGroup ? (
+        <section
+          aria-label="Groupe sélectionné dans l’arborescence"
+          className="cms-card"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            borderColor: 'var(--cms-color-primary)',
+          }}
+        >
+          <div style={{ display: 'grid', gap: '0.2rem' }}>
+            <div>
+              <strong>{selectedGroup.name}</strong> (<code>{selectedGroup.pathString}</code>)
+            </div>
+            <div style={{ fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
+              Rôles attribués au groupe :{' '}
+              {selectedGroup.roles.map((r) => r.name).join(', ') || t('common.none')}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="cms-btn-primary"
+            onClick={() => {
+              setFeedback(null);
+              setAssignGroupId(selectedGroup.contentId);
+              setViewMode('assign-role');
+            }}
+          >
+            <CrudIcon name="swap" />
+            <span>{t('rbac.assignRole')}</span>
+          </button>
+        </section>
+      ) : null}
+
       <TabBar<RbacTab>
-        label="Onglets Rôles, Groupes et Utilisateurs"
+        label={t('rbac.title')}
         activeTab={activeTab}
         onSelect={setActiveTab}
         tabs={[
-          { id: 'roles', label: 'Rôles & Politiques', count: rolesQuery.data?.length ?? 0 },
-          { id: 'groups', label: 'Groupes (/1/2/)', count: groupsQuery.data?.length ?? 0 },
-          { id: 'users', label: 'Utilisateurs', count: usersQuery.data?.length ?? 0 },
+          { id: 'roles', label: t('rbac.tab.roles'), count: rolesQuery.data?.length ?? 0 },
+          { id: 'groups', label: t('rbac.tab.groups'), count: groupsQuery.data?.length ?? 0 },
+          { id: 'users', label: t('rbac.tab.users'), count: usersQuery.data?.length ?? 0 },
         ]}
       />
 
@@ -502,8 +552,31 @@ export function RbacPanel(): ReactElement {
         >
           {(rolesQuery.data ?? []).map((r) => (
             <div key={r.id} className="cms-card" style={{ gap: '0.4rem' }}>
-              <div>
-                <strong>{r.name}</strong> (<code>{r.identifier}</code>)
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <strong>{r.name}</strong> (<code>{r.identifier}</code>)
+                </div>
+                <button
+                  type="button"
+                  className="cms-btn-icon"
+                  title={`${t('rbac.assignRole')} — ${r.name}`}
+                  aria-label={`${t('rbac.assignRole')} — ${r.name}`}
+                  onClick={() => {
+                    setFeedback(null);
+                    setAssignRoleId(r.id);
+                    setViewMode('assign-role');
+                  }}
+                >
+                  <CrudIcon name="swap" />
+                </button>
               </div>
               <div style={{ fontSize: '0.875rem', color: 'var(--cms-color-muted)' }}>
                 {r.policies
@@ -537,8 +610,31 @@ export function RbacPanel(): ReactElement {
         >
           {(groupsQuery.data ?? []).map((g) => (
             <div key={g.contentId} className="cms-card" style={{ gap: '0.35rem' }}>
-              <div>
-                <strong>{g.name}</strong> (<code>{g.pathString}</code>)
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <strong>{g.name}</strong> (<code>{g.pathString}</code>)
+                </div>
+                <button
+                  type="button"
+                  className="cms-btn-icon"
+                  title={`${t('rbac.assignRole')} — ${g.name}`}
+                  aria-label={`${t('rbac.assignRole')} — ${g.name}`}
+                  onClick={() => {
+                    setFeedback(null);
+                    setAssignGroupId(g.contentId);
+                    setViewMode('assign-role');
+                  }}
+                >
+                  <CrudIcon name="swap" />
+                </button>
               </div>
               <div style={{ fontSize: '0.875rem', color: 'var(--cms-color-muted)' }}>
                 Rôles hérités par ses membres : {g.roles.map((r) => r.name).join(', ') || 'Aucun'}
@@ -569,15 +665,32 @@ export function RbacPanel(): ReactElement {
               <div>
                 <strong>{u.displayName}</strong> ({u.email})
               </div>
-              {u.isAnonymous ? (
-                <span className="cms-badge cms-badge-info">
-                  Anonyme (sans session — accès site public)
-                </span>
-              ) : (
-                <span className={`cms-badge ${u.mfaEnabled ? 'cms-badge-ok' : 'cms-badge-warn'}`}>
-                  {u.mfaEnabled ? '✓ 2FA active' : '⚠ Sans 2FA'}
-                </span>
-              )}
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+              >
+                {u.isAnonymous ? (
+                  <span className="cms-badge cms-badge-info">
+                    Anonyme (sans session — accès site public)
+                  </span>
+                ) : (
+                  <span className={`cms-badge ${u.mfaEnabled ? 'cms-badge-ok' : 'cms-badge-warn'}`}>
+                    {u.mfaEnabled ? '✓ 2FA active' : '⚠ Sans 2FA'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="cms-btn-icon"
+                  title={`${t('rbac.assignRole')} — ${u.displayName}`}
+                  aria-label={`${t('rbac.assignRole')} — ${u.displayName}`}
+                  onClick={() => {
+                    setFeedback(null);
+                    setAssignUserId(u.id);
+                    setViewMode('assign-role');
+                  }}
+                >
+                  <CrudIcon name="swap" />
+                </button>
+              </div>
             </div>
           ))}
         </section>
@@ -590,6 +703,7 @@ export function RbacPanel(): ReactElement {
  * Écran de consultation filtrable du journal d'audit immuable (`audit_logs`, `#13`).
  */
 export function AuditLogsPanel(): ReactElement {
+  const { t } = useAdminI18n();
   const [statusFilter, setStatusFilter] = useState('');
   const logsQuery = useQuery({
     queryKey: ['audit-logs', statusFilter],
@@ -599,9 +713,11 @@ export function AuditLogsPanel(): ReactElement {
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       <PageActionBar
-        title="Journal d’audit (append-only)"
-        subtitle="Traçabilité immuable des connexions, mutations RBAC, publications et blocages sécurité."
-        badges={[{ label: `${logsQuery.data?.length ?? 0} entrées`, tone: 'info' }]}
+        title={t('audit.title')}
+        subtitle={t('audit.subtitle')}
+        badges={[
+          { label: t('audit.entriesBadge', { count: logsQuery.data?.length ?? 0 }), tone: 'info' },
+        ]}
         secondaryActions={
           <label
             style={{
@@ -611,13 +727,13 @@ export function AuditLogsPanel(): ReactElement {
               fontSize: '0.85rem',
             }}
           >
-            Filtrer par statut :
+            {t('audit.filterStatus')}
             <select
-              aria-label="Filtrer les journaux d’audit par statut"
+              aria-label={t('audit.filterStatus')}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
-              <option value="">Tous statuts</option>
+              <option value="">{t('audit.allStatuses')}</option>
               <option value="SUCCESS">SUCCESS</option>
               <option value="DENIED">DENIED</option>
               <option value="FAILURE">FAILURE</option>

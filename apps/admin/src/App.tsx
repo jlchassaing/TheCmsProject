@@ -14,6 +14,7 @@ import {
   LocationWorkspacePanel,
   type TreeSectionKey,
 } from './features/tree/LocationTreePanel';
+import { AdminI18nProvider, useAdminI18n, type AdminMessageKey } from './i18n/admin-i18n';
 import { createDefaultFieldTypeUiRegistry } from './plugin-registry/field-ui-registry';
 import {
   ADMIN_MODERN_DESIGN,
@@ -38,15 +39,15 @@ const ADMIN_DEFAULT_DESIGN: DesignConfigDto = {
   tokenOverrides: {},
 };
 
-const NAV_TITLES: Readonly<Record<string, string>> = {
-  content: 'Contenus',
-  media: 'Médias',
-  users: 'Utilisateurs',
-  sites: 'Sites & Designs',
-  'content-types': 'Types de contenus',
-  rbac: 'Rôles & Droits',
-  audit: 'Journal d’audit',
-  security: 'Sécurité / 2FA',
+const NAV_TITLE_KEYS: Readonly<Record<string, AdminMessageKey>> = {
+  content: 'nav.content',
+  media: 'nav.media',
+  users: 'nav.users',
+  sites: 'nav.sites',
+  'content-types': 'nav.contentTypes',
+  rbac: 'nav.rbac',
+  audit: 'nav.audit',
+  security: 'nav.security',
 };
 
 /** Vérifie si l'onglet actif correspond à l'une des trois zones d'arbre (`content`, `media`, `users`). */
@@ -108,20 +109,21 @@ function AuthenticatedAdminShell({
     Partial<Record<TreeSectionKey, LocationDto>>
   >({});
 
+  const { t } = useAdminI18n();
   const fieldUiRegistry = useMemo(() => createDefaultFieldTypeUiRegistry(), []);
 
   // RGAA 8.6 : titre de page pertinent reflétant dynamiquement la rubrique active
   useEffect(() => {
-    const label = NAV_TITLES[activeNav] ?? 'Administration';
-    document.title = `${label} — Back-office TheCmsProject`;
-  }, [activeNav]);
+    const key = NAV_TITLE_KEYS[activeNav] ?? 'nav.group.admin';
+    document.title = `${t(key)} — ${t('app.titleSuffix')}`;
+  }, [activeNav, t]);
 
-  const sectionRootsQuery = useQuery({
-    queryKey: ['section-roots'],
-    queryFn: () => adminApi.getSectionRoots(),
+  const bffShellQuery = useQuery({
+    queryKey: ['bff-shell'],
+    queryFn: () => adminApi.getBffShell(),
   });
 
-  const currentRoot = sectionRootsQuery.data?.[activeTreeSection] ?? null;
+  const currentRoot = bffShellQuery.data?.sectionRoots[activeTreeSection] ?? null;
   const currentSelected = selectedBySection[activeTreeSection] ?? null;
 
   const handleNavigate = (navId: string): void => {
@@ -184,11 +186,21 @@ function AuthenticatedAdminShell({
             <LocationTreeSidebar
               sectionKey={activeTreeSection}
               rootLocation={currentRoot}
-              loading={sectionRootsQuery.isLoading}
+              loading={bffShellQuery.isLoading}
               selectedLocation={currentSelected}
               onSelectLocation={(loc) => {
                 setSelectedBySection((prev) => ({ ...prev, [activeTreeSection]: loc }));
                 setActiveNav(activeTreeSection);
+              }}
+            />
+          ) : activeNav === 'rbac' ? (
+            <LocationTreeSidebar
+              sectionKey="users"
+              rootLocation={bffShellQuery.data?.sectionRoots.users ?? null}
+              loading={bffShellQuery.isLoading}
+              selectedLocation={selectedBySection.users ?? null}
+              onSelectLocation={(loc) => {
+                setSelectedBySection((prev) => ({ ...prev, users: loc }));
               }}
             />
           ) : null,
@@ -197,6 +209,11 @@ function AuthenticatedAdminShell({
               sectionKey={activeNav}
               rootLocation={currentRoot}
               selectedLocation={currentSelected}
+              contentTypes={bffShellQuery.data?.contentTypes ?? []}
+              sections={bffShellQuery.data?.sections ?? []}
+              onSelectLocation={(loc) => {
+                setSelectedBySection((prev) => ({ ...prev, [activeNav]: loc }));
+              }}
               fieldUiRegistry={fieldUiRegistry}
             />
           ) : activeNav === 'sites' ? (
@@ -204,7 +221,7 @@ function AuthenticatedAdminShell({
           ) : activeNav === 'content-types' ? (
             <ContentTypesPanel />
           ) : activeNav === 'rbac' ? (
-            <RbacPanel />
+            <RbacPanel selectedLocation={selectedBySection.users ?? null} />
           ) : activeNav === 'audit' ? (
             <AuditLogsPanel />
           ) : (
@@ -293,43 +310,45 @@ export function App(): ReactElement {
   };
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <div data-cms-color-scheme={colorScheme}>
-        <ThemeProvider registry={themeRegistry} design={activeDesign}>
-          {bootstrapping ? (
-            <main
-              role="status"
-              aria-live="polite"
-              style={{
-                minHeight: '100vh',
-                display: 'grid',
-                placeItems: 'center',
-                background: 'var(--cms-color-background)',
-                color: 'var(--cms-color-text)',
-                fontFamily: 'var(--cms-font-sans)',
-              }}
-            >
-              Vérification de la session…
-            </main>
-          ) : !user ? (
-            <LoginScreen
-              colorScheme={colorScheme}
-              onToggleColorScheme={handleToggleColorScheme}
-              onAuthenticated={setUser}
-            />
-          ) : (
-            <AuthenticatedAdminShell
-              user={user}
-              colorScheme={colorScheme}
-              onToggleColorScheme={handleToggleColorScheme}
-              adminDesignId={adminDesignId}
-              onSwitchAdminDesign={handleSwitchAdminDesign}
-              onUpdateUser={setUser}
-              onLogout={handleLogout}
-            />
-          )}
-        </ThemeProvider>
-      </div>
-    </QueryClientProvider>
+    <AdminI18nProvider>
+      <QueryClientProvider client={queryClient}>
+        <div data-cms-color-scheme={colorScheme}>
+          <ThemeProvider registry={themeRegistry} design={activeDesign}>
+            {bootstrapping ? (
+              <main
+                role="status"
+                aria-live="polite"
+                style={{
+                  minHeight: '100vh',
+                  display: 'grid',
+                  placeItems: 'center',
+                  background: 'var(--cms-color-background)',
+                  color: 'var(--cms-color-text)',
+                  fontFamily: 'var(--cms-font-sans)',
+                }}
+              >
+                Vérification de la session…
+              </main>
+            ) : !user ? (
+              <LoginScreen
+                colorScheme={colorScheme}
+                onToggleColorScheme={handleToggleColorScheme}
+                onAuthenticated={setUser}
+              />
+            ) : (
+              <AuthenticatedAdminShell
+                user={user}
+                colorScheme={colorScheme}
+                onToggleColorScheme={handleToggleColorScheme}
+                adminDesignId={adminDesignId}
+                onSwitchAdminDesign={handleSwitchAdminDesign}
+                onUpdateUser={setUser}
+                onLogout={handleLogout}
+              />
+            )}
+          </ThemeProvider>
+        </div>
+      </QueryClientProvider>
+    </AdminI18nProvider>
   );
 }

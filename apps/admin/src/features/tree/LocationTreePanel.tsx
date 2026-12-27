@@ -10,6 +10,12 @@ import {
   TabBar,
   type StatusPill,
 } from '../../components/AdminPrimitives';
+import { CrudIcon } from '../../components/CrudIcons';
+import {
+  resolveNameSchemaPreview,
+  useAdminI18n,
+  type AdminMessageKey,
+} from '../../i18n/admin-i18n';
 import {
   DynamicFieldInput,
   type FieldTypeUiRegistry,
@@ -27,28 +33,28 @@ const SECTION_META: Readonly<
   Record<
     TreeSectionKey,
     {
-      readonly title: string;
-      readonly createLabel: string;
+      readonly titleKey: AdminMessageKey;
+      readonly createLabelKey: AdminMessageKey;
       readonly defaultContentType: string;
       readonly sectionIdentifier: string;
     }
   >
 > = {
   content: {
-    title: 'Contenus (Section content)',
-    createLabel: 'Nouveau contenu',
+    titleKey: 'tree.section.content',
+    createLabelKey: 'tree.create.content',
     defaultContentType: 'article',
     sectionIdentifier: 'content',
   },
   media: {
-    title: 'Médiathèque (Section media)',
-    createLabel: 'Nouveau dossier / média',
+    titleKey: 'tree.section.media',
+    createLabelKey: 'tree.create.media',
     defaultContentType: 'folder',
     sectionIdentifier: 'media',
   },
   users: {
-    title: 'Utilisateurs & Groupes (Section users)',
-    createLabel: 'Nouveau groupe / utilisateur',
+    titleKey: 'tree.section.users',
+    createLabelKey: 'tree.create.users',
     defaultContentType: 'user_group',
     sectionIdentifier: 'users',
   },
@@ -182,26 +188,28 @@ export function LocationTreeSidebar({
   readonly selectedLocation: LocationDto | null;
   readonly onSelectLocation: (loc: LocationDto) => void;
 }): ReactElement {
+  const { t } = useAdminI18n();
   const meta = SECTION_META[sectionKey];
+  const sectionTitle = t(meta.titleKey);
 
   if (loading) {
     return (
       <div role="status" aria-live="polite">
-        Chargement de l&apos;arborescence…
+        {t('tree.loading')}
       </div>
     );
   }
   if (!rootLocation) {
     return (
       <div style={{ color: 'var(--cms-color-muted)', fontSize: '0.875rem' }}>
-        Aucun accès ou racine indisponible pour {meta.title}.
+        {sectionTitle} — {t('common.none')}
       </div>
     );
   }
 
   return (
     <div>
-      <h2 style={{ marginTop: 0, fontSize: '0.95rem' }}>{meta.title}</h2>
+      <h2 style={{ marginTop: 0, fontSize: '0.95rem' }}>{sectionTitle}</h2>
       <LocationTreeNode
         key={rootLocation.publicId}
         location={rootLocation}
@@ -227,14 +235,21 @@ export function LocationWorkspacePanel({
   sectionKey,
   rootLocation,
   selectedLocation,
+  contentTypes,
+  sections,
+  onSelectLocation,
   fieldUiRegistry,
 }: {
   readonly sectionKey: TreeSectionKey;
   readonly rootLocation: LocationDto | null;
   readonly selectedLocation: LocationDto | null;
+  readonly contentTypes: Awaited<ReturnType<typeof adminApi.listContentTypes>>;
+  readonly sections: Awaited<ReturnType<typeof adminApi.listSections>>;
+  readonly onSelectLocation: (loc: LocationDto) => void;
   readonly fieldUiRegistry: FieldTypeUiRegistry;
 }): ReactElement {
   const queryClient = useQueryClient();
+  const { t, pickLocalized } = useAdminI18n();
   const meta = SECTION_META[sectionKey];
 
   const [viewMode, setViewMode] = useState<WorkspaceViewMode>('overview');
@@ -259,30 +274,23 @@ export function LocationWorkspacePanel({
     setFeedback(null);
   }, [meta.defaultContentType, sectionKey, activeLocation?.publicId]);
 
-  const breadcrumbsQuery = useQuery({
-    queryKey: ['location-breadcrumbs', activeLocation?.publicId],
-    queryFn: () => adminApi.getBreadcrumbs(activeLocation!.publicId),
+  const workspaceQuery = useQuery({
+    queryKey: ['bff-location-workspace', activeLocation?.publicId],
+    queryFn: () => adminApi.getBffLocationWorkspace(activeLocation!.publicId),
     enabled: activeLocation !== null,
   });
 
-  const contentQuery = useQuery({
-    queryKey: ['content-details', activeLocation?.contentId],
-    queryFn: () => adminApi.getContentDetails(activeLocation!.contentId),
-    enabled: activeLocation !== null,
-  });
-
-  const contentTypesQuery = useQuery({
-    queryKey: ['content-types'],
-    queryFn: () => adminApi.listContentTypes(),
-  });
-
-  const sectionsQuery = useQuery({
-    queryKey: ['sections'],
-    queryFn: () => adminApi.listSections(),
-  });
+  const breadcrumbsQuery = { data: workspaceQuery.data?.breadcrumbs };
+  const contentQuery = { data: workspaceQuery.data?.contentDetails ?? undefined };
+  const contentTypesQuery = { data: contentTypes };
+  const sectionsQuery = { data: sections };
 
   if (!activeLocation) {
-    return <p>Aucune Location accessible dans la zone {meta.title}.</p>;
+    return (
+      <p>
+        {t(meta.titleKey)} — {t('common.none')}
+      </p>
+    );
   }
 
   const activeContentTypeDef = contentTypesQuery.data?.find(
@@ -308,10 +316,11 @@ export function LocationWorkspacePanel({
 
   const refreshTree = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: ['location-children'] });
-    await queryClient.invalidateQueries({ queryKey: ['content-details'] });
-    await queryClient.invalidateQueries({ queryKey: ['location-breadcrumbs'] });
+    await queryClient.invalidateQueries({ queryKey: ['bff-location-workspace'] });
+    await queryClient.invalidateQueries({ queryKey: ['bff-shell'] });
+    await queryClient.invalidateQueries({ queryKey: ['bff-rbac-workspace'] });
     await queryClient.invalidateQueries({ queryKey: ['content-versions'] });
-    await queryClient.invalidateQueries({ queryKey: ['user-groups'] });
+    await queryClient.invalidateQueries({ queryKey: ['location-aliases'] });
   };
 
   const handleCreateChild = async (e: FormEvent): Promise<void> => {
@@ -330,7 +339,7 @@ export function LocationWorkspacePanel({
         contentTypeIdentifier: effectiveNewContentType,
         sectionId: matchingSection.id,
         languageCode: 'fr-FR',
-        name: newName,
+        ...(newName.trim().length > 0 ? { name: newName.trim() } : {}),
         fields: newFields,
       });
       setNewName('');
@@ -404,11 +413,17 @@ export function LocationWorkspacePanel({
 
   // --- Vue dédiée 1 : Création d'un contenu enfant ---
   if (viewMode === 'create-child') {
+    const selectedNameSchema = selectedTypeDef?.nameSchema?.trim() ?? '';
+    const hasNameSchema = selectedNameSchema.length > 0;
+    const computedAutoName = hasNameSchema
+      ? resolveNameSchemaPreview(selectedNameSchema, newFields)
+      : '';
+
     return (
       <DedicatedFormView
-        title={`${meta.createLabel} sous « ${displayName} »`}
-        description={`Section cible : ${meta.sectionIdentifier} · Emplacement parent : ${activeLocation.pathString}`}
-        backLabel={`Retour à « ${displayName} »`}
+        title={`${t(meta.createLabelKey)} — « ${displayName} »`}
+        description={`Section : ${meta.sectionIdentifier} · Path : ${activeLocation.pathString}`}
+        backLabel={`${t('common.back')} (« ${displayName} »)`}
         onCancel={() => setViewMode('overview')}
       >
         {feedback ? (
@@ -421,7 +436,7 @@ export function LocationWorkspacePanel({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
               <span>
-                Type de contenu <span aria-hidden="true">*</span>
+                {t('tree.contentType')} <span aria-hidden="true">*</span>
               </span>
               <select
                 value={effectiveNewContentType}
@@ -432,7 +447,7 @@ export function LocationWorkspacePanel({
               >
                 {allowedChildContentTypes.map((ct) => (
                   <option key={ct.id} value={ct.identifier}>
-                    {ct.name['fr-FR'] ?? ct.identifier} ({ct.identifier})
+                    {pickLocalized(ct.name, ct.identifier)} ({ct.identifier})
                   </option>
                 ))}
               </select>
@@ -440,16 +455,26 @@ export function LocationWorkspacePanel({
 
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
               <span>
-                Nom du contenu <span aria-hidden="true">*</span>
+                {hasNameSchema
+                  ? t('tree.contentNameAuto', { schema: selectedNameSchema })
+                  : t('tree.contentName')}{' '}
+                {!hasNameSchema ? <span aria-hidden="true">*</span> : null}
               </span>
               <input
                 type="text"
-                required
-                aria-required="true"
+                required={!hasNameSchema}
+                aria-required={!hasNameSchema || undefined}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Ex. Mon nouvel article"
+                placeholder={
+                  hasNameSchema ? t('tree.contentNameFallbackHint') : 'Ex. Mon nouvel article'
+                }
               />
+              {hasNameSchema ? (
+                <small style={{ color: 'var(--cms-color-muted)' }}>
+                  {t('tree.contentNamePreview')} <strong>{computedAutoName || '—'}</strong>
+                </small>
+              ) : null}
             </label>
           </div>
 
@@ -465,10 +490,12 @@ export function LocationWorkspacePanel({
 
           <div className="cms-form-footer">
             <button type="button" onClick={() => setViewMode('overview')}>
-              Annuler
+              <CrudIcon name="close" />
+              <span>{t('common.cancel')}</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Enregistrer le brouillon
+              <CrudIcon name="save" />
+              <span>{t('tree.saveDraft')}</span>
             </button>
           </div>
         </form>
@@ -510,7 +537,7 @@ export function LocationWorkspacePanel({
         ]
       : []),
     {
-      label: activeIsContainer ? 'Conteneur' : 'Feuille',
+      label: activeIsContainer ? t('ct.container') : t('ct.leaf'),
       tone: 'neutral',
     },
     ...(activeLocation.hidden ? [{ label: 'Masqué', tone: 'warn' as const }] : []),
@@ -525,6 +552,7 @@ export function LocationWorkspacePanel({
             items: breadcrumbsQuery.data.map((b) => ({
               id: b.publicId,
               label: b.contentName ?? b.pathString,
+              onClick: () => onSelectLocation(b),
             })),
           }}
         />
@@ -541,26 +569,52 @@ export function LocationWorkspacePanel({
               className="cms-btn-primary"
               onClick={() => setViewMode('create-child')}
             >
-              <span aria-hidden="true">+</span>
-              <span>{meta.createLabel}</span>
+              <CrudIcon name="create" />
+              <span>{t(meta.createLabelKey)}</span>
             </button>
           ) : undefined
         }
         secondaryActions={
           <>
             {sectionKey === 'media' && activeIsContainer ? (
-              <button type="button" onClick={() => setViewMode('upload-media')}>
-                <span aria-hidden="true">⬆</span>
-                <span>Téléverser un média</span>
+              <button
+                type="button"
+                title={t('tree.uploadMedia')}
+                aria-label={t('tree.uploadMedia')}
+                onClick={() => setViewMode('upload-media')}
+              >
+                <CrudIcon name="upload" />
+                <span className="cms-btn-label-responsive">{t('tree.uploadMedia')}</span>
               </button>
             ) : null}
-            <button type="button" onClick={() => setActiveTab('versions')}>
-              <span aria-hidden="true">✎</span>
-              <span>Modifier / Versions</span>
+            <button
+              type="button"
+              title={t('common.view')}
+              aria-label={t('common.view')}
+              onClick={() => setActiveTab('preview')}
+            >
+              <CrudIcon name="read" />
+              <span className="cms-btn-label-responsive">{t('common.view')}</span>
             </button>
-            <button type="button" onClick={() => void handleToggleVisibility()}>
-              <span aria-hidden="true">{activeLocation.hidden ? '👁' : '🚫'}</span>
-              <span>{activeLocation.hidden ? 'Réafficher' : 'Masquer'}</span>
+            <button
+              type="button"
+              title={t('tree.editVersions')}
+              aria-label={t('tree.editVersions')}
+              onClick={() => setActiveTab('versions')}
+            >
+              <CrudIcon name="edit" />
+              <span className="cms-btn-label-responsive">{t('tree.editVersions')}</span>
+            </button>
+            <button
+              type="button"
+              title={activeLocation.hidden ? t('tree.show') : t('tree.hide')}
+              aria-label={activeLocation.hidden ? t('tree.show') : t('tree.hide')}
+              onClick={() => void handleToggleVisibility()}
+            >
+              <CrudIcon name={activeLocation.hidden ? 'read' : 'hide'} />
+              <span className="cms-btn-label-responsive">
+                {activeLocation.hidden ? t('tree.show') : t('tree.hide')}
+              </span>
             </button>
           </>
         }
@@ -569,10 +623,12 @@ export function LocationWorkspacePanel({
             <button
               type="button"
               className="cms-btn-danger"
+              title={t('common.delete')}
+              aria-label={t('common.delete')}
               onClick={() => setDeleteDialogOpen(true)}
             >
-              <span aria-hidden="true">🗑</span>
-              <span>Supprimer</span>
+              <CrudIcon name="delete" />
+              <span className="cms-btn-label-responsive">{t('common.delete')}</span>
             </button>
           ) : undefined
         }
@@ -586,12 +642,12 @@ export function LocationWorkspacePanel({
 
       {!activeIsContainer ? (
         <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
-          Ce type de contenu (
-          <code>
-            {contentQuery.data?.content.contentTypeIdentifier ??
-              activeLocation.contentTypeIdentifier}
-          </code>
-          ) est une feuille : il ne peut pas contenir d&apos;éléments enfants dans l&apos;arbre.
+          {t('tree.leafNotice', {
+            type:
+              contentQuery.data?.content.contentTypeIdentifier ??
+              activeLocation.contentTypeIdentifier ??
+              'node',
+          })}
         </p>
       ) : null}
 
@@ -600,14 +656,14 @@ export function LocationWorkspacePanel({
         activeTab={activeTab}
         onSelect={setActiveTab}
         tabs={[
-          { id: 'preview', label: 'Aperçu' },
-          { id: 'versions', label: 'Versions, i18n & Workflow' },
+          { id: 'preview', label: t('tree.tab.preview') },
+          { id: 'versions', label: t('tree.tab.versions') },
           {
             id: 'locations',
-            label: 'Emplacements (Locations)',
+            label: t('tree.tab.locations'),
             ...(contentQuery.data ? { count: contentQuery.data.locations.length } : {}),
           },
-          { id: 'aliases', label: 'URLs & Redirections 301' },
+          { id: 'aliases', label: t('tree.tab.aliases') },
         ]}
       />
 
@@ -627,7 +683,9 @@ export function LocationWorkspacePanel({
         <section role="tabpanel" aria-label="Versions, traductions et workflow">
           <ContentVersionsAndWorkflowTab
             contentDetails={contentQuery.data}
+            contentTypeNameSchema={activeContentTypeDef?.nameSchema}
             fieldUiRegistry={fieldUiRegistry}
+            initialVersions={workspaceQuery.data?.versions}
             onChanged={refreshTree}
           />
         </section>
@@ -659,10 +717,12 @@ export function LocationWorkspacePanel({
               style={{ minWidth: '20rem' }}
             />
             <button type="button" onClick={() => void handleAddSecondary()}>
-              + Ajouter un emplacement secondaire
+              <CrudIcon name="create" />
+              <span>{t('tree.addSecondary')}</span>
             </button>
             <button type="button" onClick={() => void handleMove()}>
-              Déplacer ce sous-arbre
+              <CrudIcon name="move" />
+              <span>{t('tree.moveSubtree')}</span>
             </button>
           </div>
         </section>
@@ -670,7 +730,11 @@ export function LocationWorkspacePanel({
 
       {activeTab === 'aliases' ? (
         <section role="tabpanel" aria-label="URLs et redirections 301">
-          <LocationAliasesTab activeLocation={activeLocation} onChanged={refreshTree} />
+          <LocationAliasesTab
+            activeLocation={activeLocation}
+            initialAliases={workspaceQuery.data?.aliases}
+            onChanged={refreshTree}
+          />
         </section>
       ) : null}
 

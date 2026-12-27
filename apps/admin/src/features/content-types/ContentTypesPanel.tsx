@@ -1,31 +1,84 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactElement } from 'react';
-import { adminApi, ApiProblemError } from '../../api/client';
-import { DedicatedFormView, PageActionBar } from '../../components/AdminPrimitives';
+import { adminApi, ApiProblemError, type AdminContentTypeDto } from '../../api/client';
+import {
+  ConfirmDangerDialog,
+  DedicatedFormView,
+  PageActionBar,
+} from '../../components/AdminPrimitives';
+import { CrudIcon } from '../../components/CrudIcons';
+import { ADMIN_LOCALES, useAdminI18n, type AdminLocale } from '../../i18n/admin-i18n';
 
 interface DraftFieldRow {
   identifier: string;
   fieldType: string;
-  labelFr: string;
+  originalFieldType?: string;
+  labels: Record<string, string>;
+  fieldGroup?: string;
   isRequired: boolean;
+  isTranslatable?: boolean;
+  isSearchable?: boolean;
+  settings?: Record<string, unknown>;
+}
+
+const DEFAULT_CREATE_FIELDS: readonly DraftFieldRow[] = [
+  {
+    identifier: 'title',
+    fieldType: 'core.text',
+    labels: { 'fr-FR': 'Titre', 'en-US': 'Title' },
+    isRequired: true,
+  },
+];
+
+function parseAllowedChildTypes(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+function cleanLocalizedMap(
+  map: Readonly<Record<string, string>>,
+  fallback: string,
+): Record<string, string> {
+  const cleaned: Record<string, string> = {};
+  for (const [k, v] of Object.entries(map)) {
+    const trimmed = v.trim();
+    if (trimmed.length > 0) {
+      cleaned[k] = trimmed;
+    }
+  }
+  if (Object.keys(cleaned).length === 0) {
+    cleaned['fr-FR'] = fallback;
+  }
+  return cleaned;
 }
 
 /**
- * Écran d'administration des `ContentTypes` (`#12`) avec séparation stricte entre :
- * - la vue liste (accompagnée de sa barre d'actions dédiée `PageActionBar`) ;
- * - la vue dédiée de création (`DedicatedFormView`).
+ * Écran d'administration des `ContentTypes` (`#12`) :
+ * - vue liste en tableau accessible (`PageActionBar` + `<table>`) avec libellés traduits ;
+ * - vues dédiées de création et d'édition complète (libellés FR/EN, modèle de nommage `nameSchema`,
+ *   basculement Conteneur/Feuille, champs avec libellés traduits des `FieldTypes`).
  */
 export function ContentTypesPanel(): ReactElement {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<'list' | 'create'>('list');
+  const { locale, t, pickLocalized, getFieldTypeLabel } = useAdminI18n();
+
+  const [viewMode, setViewMode] = useState<'list' | 'create' | 'edit'>('list');
+  const [editingCt, setEditingCt] = useState<AdminContentTypeDto | null>(null);
+  const [editLocale, setEditLocale] = useState<AdminLocale>(locale);
   const [identifier, setIdentifier] = useState('');
-  const [nameFr, setNameFr] = useState('');
+  const [nameLabels, setNameLabels] = useState<Record<string, string>>({});
+  const [nameSchema, setNameSchema] = useState('');
   const [isContainer, setIsContainer] = useState(false);
   const [allowedChildTypesRaw, setAllowedChildTypesRaw] = useState('');
-  const [fields, setFields] = useState<DraftFieldRow[]>([
-    { identifier: 'title', fieldType: 'core.text', labelFr: 'Titre', isRequired: true },
-  ]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [fields, setFields] = useState<DraftFieldRow[]>(
+    DEFAULT_CREATE_FIELDS.map((f) => ({ ...f, labels: { ...f.labels } })),
+  );
+  const [isTogglingContainer, setIsTogglingContainer] = useState(false);
+  const [deletingCt, setDeletingCt] = useState<AdminContentTypeDto | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [message, setMessage] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
 
   const typesQuery = useQuery({
     queryKey: ['content-types'],
@@ -36,119 +89,388 @@ export function ContentTypesPanel(): ReactElement {
     queryFn: () => adminApi.listFieldTypes(),
   });
 
-  const handleToggleContainer = async (ctIdentifier: string, nextValue: boolean): Promise<void> => {
+  const serverFieldTypeLabels = fieldTypesQuery.data?.fieldTypeLabels;
+
+  const invalidateContentTypeQueries = async (): Promise<void> => {
+    await queryClient.invalidateQueries({ queryKey: ['content-types'] });
+    await queryClient.invalidateQueries({ queryKey: ['bff-shell'] });
+    await queryClient.invalidateQueries({ queryKey: ['location-children'] });
+    await queryClient.invalidateQueries({ queryKey: ['bff-location-workspace'] });
+  };
+
+  const openCreate = (): void => {
     setMessage(null);
+    setEditingCt(null);
+    setEditLocale(locale);
+    setIdentifier('');
+    setNameLabels({});
+    setNameSchema('<title>');
+    setIsContainer(false);
+    setAllowedChildTypesRaw('');
+    setFields(DEFAULT_CREATE_FIELDS.map((f) => ({ ...f, labels: { ...f.labels } })));
+    setViewMode('create');
+  };
+
+  const openEdit = (ct: AdminContentTypeDto): void => {
+    setMessage(null);
+    setEditingCt(ct);
+    setEditLocale(locale);
+    setIdentifier(ct.identifier);
+    setNameLabels({ ...ct.name });
+    setNameSchema(ct.nameSchema ?? '');
+    setIsContainer(ct.isContainer);
+    setAllowedChildTypesRaw(ct.allowedChildTypes?.join(', ') ?? '');
+    setFields(
+      ct.fields.map((f) => ({
+        identifier: f.identifier,
+        fieldType: f.fieldType,
+        originalFieldType: f.fieldType,
+        labels: { ...f.label },
+        fieldGroup: f.fieldGroup,
+        isRequired: f.isRequired,
+        isTranslatable: f.isTranslatable,
+        isSearchable: f.isSearchable,
+        settings: f.settings,
+      })),
+    );
+    setViewMode('edit');
+  };
+
+  const moveField = (index: number, delta: -1 | 1): void => {
+    setFields((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) {
+        return prev;
+      }
+      const next = [...prev];
+      const currentItem = next[index];
+      const targetItem = next[target];
+      if (!currentItem || !targetItem) {
+        return prev;
+      }
+      next[index] = targetItem;
+      next[target] = currentItem;
+      return next;
+    });
+  };
+
+  const insertFieldIntoNameSchema = (fieldIdent: string): void => {
+    const trimmedIdent = fieldIdent.trim();
+    if (!trimmedIdent) return;
+    setNameSchema((prev) => {
+      const current = prev.trim();
+      return current.length === 0 ? `<${trimmedIdent}>` : `${current} <${trimmedIdent}>`;
+    });
+  };
+
+  const handleToggleContainerInEdit = async (nextValue: boolean): Promise<void> => {
+    if (!editingCt) {
+      return;
+    }
+    setMessage(null);
+    setIsTogglingContainer(true);
     try {
-      await adminApi.updateContentTypeContainer(ctIdentifier, { isContainer: nextValue });
-      setMessage(
-        `ContentType « ${ctIdentifier} » mis à jour : ${nextValue ? 'Conteneur (accepte des sous-contenus)' : 'Feuille (ne peut pas contenir de sous-contenus)'}.`,
-      );
-      await queryClient.invalidateQueries({ queryKey: ['content-types'] });
-      await queryClient.invalidateQueries({ queryKey: ['location-children'] });
+      const parsedAllowed = parseAllowedChildTypes(allowedChildTypesRaw);
+      const updated = await adminApi.updateContentType(editingCt.identifier, {
+        isContainer: nextValue,
+        allowedChildTypes: nextValue && parsedAllowed.length > 0 ? parsedAllowed : null,
+      });
+      setEditingCt(updated);
+      setIsContainer(updated.isContainer);
+      setAllowedChildTypesRaw(updated.allowedChildTypes?.join(', ') ?? '');
+      setMessage({
+        tone: 'info',
+        text: t('ct.switchedMsg', {
+          id: editingCt.identifier,
+          mode: updated.isContainer ? t('ct.containerDesc') : t('ct.leafDesc'),
+        }),
+      });
+      await invalidateContentTypeQueries();
     } catch (err) {
-      setMessage(
-        err instanceof ApiProblemError ? err.problem.detail : 'Erreur mise à jour ContentType.',
-      );
+      setMessage({
+        tone: 'error',
+        text: err instanceof ApiProblemError ? err.problem.detail : 'Error updating ContentType.',
+      });
+    } finally {
+      setIsTogglingContainer(false);
     }
   };
+
+  const handleConfirmDelete = async (): Promise<void> => {
+    if (!deletingCt) {
+      return;
+    }
+    setMessage(null);
+    setIsDeleting(true);
+    try {
+      await adminApi.deleteContentType(deletingCt.identifier);
+      const deletedId = deletingCt.identifier;
+      setDeletingCt(null);
+      if (editingCt?.identifier === deletedId) {
+        setEditingCt(null);
+        setViewMode('list');
+      }
+      setMessage({ tone: 'info', text: t('ct.deletedOk', { id: deletedId }) });
+      await invalidateContentTypeQueries();
+    } catch (err) {
+      setDeletingCt(null);
+      setMessage({
+        tone: 'error',
+        text: err instanceof ApiProblemError ? err.problem.detail : 'Error deleting ContentType.',
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const serializeFields = () =>
+    fields.map((f, index) => ({
+      identifier: f.identifier.trim(),
+      fieldType: f.fieldType,
+      label: cleanLocalizedMap(f.labels, f.identifier.trim()),
+      ...(f.fieldGroup !== undefined ? { fieldGroup: f.fieldGroup } : {}),
+      position: index,
+      isRequired: f.isRequired,
+      ...(f.isTranslatable !== undefined ? { isTranslatable: f.isTranslatable } : {}),
+      ...(f.isSearchable !== undefined ? { isSearchable: f.isSearchable } : {}),
+      ...(f.settings !== undefined && f.fieldType === f.originalFieldType
+        ? { settings: f.settings }
+        : {}),
+    }));
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setMessage(null);
-    const parsedAllowed = allowedChildTypesRaw
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+    const parsedAllowed = parseAllowedChildTypes(allowedChildTypesRaw);
+
     try {
-      await adminApi.createContentType({
-        identifier,
-        name: { 'fr-FR': nameFr },
-        isContainer,
-        ...(isContainer && parsedAllowed.length > 0 ? { allowedChildTypes: parsedAllowed } : {}),
-        fields: fields.map((f, index) => ({
-          identifier: f.identifier,
-          fieldType: f.fieldType,
-          label: { 'fr-FR': f.labelFr },
-          position: index,
-          isRequired: f.isRequired,
-        })),
-      });
-      setIdentifier('');
-      setNameFr('');
-      setIsContainer(false);
-      setAllowedChildTypesRaw('');
-      setFields([
-        { identifier: 'title', fieldType: 'core.text', labelFr: 'Titre', isRequired: true },
-      ]);
-      setViewMode('list');
-      setMessage('Type de contenu créé avec succès.');
-      await queryClient.invalidateQueries({ queryKey: ['content-types'] });
+      if (viewMode === 'create') {
+        const cleanedId = identifier.trim();
+        await adminApi.createContentType({
+          identifier: cleanedId,
+          name: cleanLocalizedMap(nameLabels, cleanedId),
+          nameSchema: nameSchema.trim(),
+          isContainer,
+          ...(isContainer && parsedAllowed.length > 0 ? { allowedChildTypes: parsedAllowed } : {}),
+          fields: serializeFields(),
+        });
+        setViewMode('list');
+        setMessage({ tone: 'info', text: t('ct.createdOk') });
+      } else if (viewMode === 'edit' && editingCt) {
+        await adminApi.updateContentType(editingCt.identifier, {
+          name: cleanLocalizedMap(nameLabels, editingCt.identifier),
+          nameSchema: nameSchema.trim(),
+          isContainer,
+          allowedChildTypes: isContainer && parsedAllowed.length > 0 ? parsedAllowed : null,
+          fields: serializeFields(),
+        });
+        setEditingCt(null);
+        setViewMode('list');
+        setMessage({
+          tone: 'info',
+          text: t('ct.updatedOk', { id: editingCt.identifier }),
+        });
+      }
+      await invalidateContentTypeQueries();
     } catch (err) {
-      setMessage(
-        err instanceof ApiProblemError ? err.problem.detail : 'Erreur création ContentType.',
-      );
+      setMessage({
+        tone: 'error',
+        text: err instanceof ApiProblemError ? err.problem.detail : 'Error saving ContentType.',
+      });
     }
   };
 
-  if (viewMode === 'create') {
+  if (viewMode === 'create' || viewMode === 'edit') {
+    const isEdit = viewMode === 'edit' && editingCt !== null;
+    const registeredFieldTypes = fieldTypesQuery.data?.fieldTypes ?? ['core.text'];
+    const currentNameValue = nameLabels[editLocale] ?? '';
+
     return (
       <DedicatedFormView
-        title="Créer un type de contenu (ContentType)"
-        description="Définissez le schéma de champs et indiquez si ce type peut contenir d’autres contenus dans l’arbre."
-        backLabel="Retour aux types de contenus"
-        onCancel={() => setViewMode('list')}
+        title={
+          isEdit
+            ? t('ct.editTitle', { name: pickLocalized(editingCt.name, editingCt.identifier) })
+            : t('ct.createTitle')
+        }
+        description={isEdit ? t('ct.editDesc') : t('ct.createDesc')}
+        backLabel={t('ct.backToList')}
+        onCancel={() => {
+          setMessage(null);
+          setEditingCt(null);
+          setViewMode('list');
+        }}
       >
         {message ? (
-          <div role="alert" className="cms-status-banner cms-status-error">
-            {message}
+          <div
+            role={message.tone === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`cms-status-banner ${message.tone === 'error' ? 'cms-status-error' : 'cms-status-info'}`}
+          >
+            {message.text}
           </div>
         ) : null}
 
         <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'grid', gap: '1.15rem' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              flexWrap: 'wrap',
+              fontSize: '0.875rem',
+            }}
+          >
+            <span style={{ fontWeight: 600 }}>{t('ct.labelLocaleHeading')}</span>
+            {ADMIN_LOCALES.map((loc) => (
+              <button
+                key={loc.code}
+                type="button"
+                aria-pressed={editLocale === loc.code}
+                className={editLocale === loc.code ? 'cms-btn-primary' : undefined}
+                onClick={() => setEditLocale(loc.code)}
+              >
+                {loc.shortLabel} — {loc.label}
+              </button>
+            ))}
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+            {isEdit ? (
+              <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+                <span style={{ fontWeight: 500 }}>{t('ct.identifierReadonly')}</span>
+                <div style={{ display: 'flex', alignItems: 'center', minHeight: '2.45rem' }}>
+                  <code>{editingCt.identifier}</code>
+                </div>
+              </div>
+            ) : (
+              <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+                <span>
+                  {t('ct.identifierLabel')} <span aria-hidden="true">*</span>
+                </span>
+                <input
+                  type="text"
+                  required
+                  aria-required="true"
+                  placeholder="ex. landing_page"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                />
+              </label>
+            )}
             <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
               <span>
-                Identifiant technique (snake_case) <span aria-hidden="true">*</span>
+                {t('ct.nameLabel', { locale: editLocale })} <span aria-hidden="true">*</span>
               </span>
               <input
                 type="text"
-                required
-                aria-required="true"
-                placeholder="ex. landing_page"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-              <span>
-                Libellé FR <span aria-hidden="true">*</span>
-              </span>
-              <input
-                type="text"
-                required
-                aria-required="true"
-                placeholder="ex. Page d’atterrissage"
-                value={nameFr}
-                onChange={(e) => setNameFr(e.target.value)}
+                required={!Object.values(nameLabels).some((v) => v.trim().length > 0)}
+                placeholder={
+                  editLocale === 'en-US' ? 'e.g. Landing page' : 'ex. Page d’atterrissage'
+                }
+                value={currentNameValue}
+                onChange={(e) =>
+                  setNameLabels((prev) => ({ ...prev, [editLocale]: e.target.value }))
+                }
               />
             </label>
           </div>
 
-          <div style={{ display: 'grid', gap: '0.6rem' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div
+            style={{
+              display: 'grid',
+              gap: '0.5rem',
+              padding: '0.9rem 1rem',
+              border: '1px solid var(--cms-color-border)',
+              borderRadius: 'var(--cms-radius-sm)',
+              background: 'var(--cms-color-surface-subtle)',
+            }}
+          >
+            <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
+              <span style={{ fontWeight: 600 }}>{t('ct.nameSchemaLabel')}</span>
               <input
-                type="checkbox"
-                checked={isContainer}
-                onChange={(e) => setIsContainer(e.target.checked)}
+                type="text"
+                placeholder={t('ct.nameSchemaPlaceholder')}
+                value={nameSchema}
+                onChange={(e) => setNameSchema(e.target.value)}
               />
-              <span>
-                Conteneur (peut contenir d&apos;autres contenus sous lui dans l&apos;arbre)
-              </span>
             </label>
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--cms-color-muted)' }}>
+              {t('ct.nameSchemaHelp')}
+            </p>
+            {fields.some((f) => f.identifier.trim().length > 0) ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {fields
+                  .filter((f) => f.identifier.trim().length > 0)
+                  .map((f, idx) => (
+                    <button
+                      key={`${f.identifier}-${idx}`}
+                      type="button"
+                      style={{
+                        minHeight: '1.85rem',
+                        padding: '0.2rem 0.55rem',
+                        fontSize: '0.8rem',
+                      }}
+                      onClick={() => insertFieldIntoNameSchema(f.identifier)}
+                    >
+                      <CrudIcon name="create" size={13} />
+                      <code>{`<${f.identifier.trim()}>`}</code>
+                    </button>
+                  ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gap: '0.75rem',
+              padding: '0.9rem 1rem',
+              border: '1px solid var(--cms-color-border)',
+              borderRadius: 'var(--cms-radius-sm)',
+              background: 'var(--cms-color-surface-subtle)',
+            }}
+          >
+            {isEdit ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{t('ct.natureLabel')}</span>
+                  {isContainer ? (
+                    <span className="cms-badge cms-badge-ok">✓ {t('ct.container')}</span>
+                  ) : (
+                    <span className="cms-badge cms-badge-neutral">• {t('ct.leaf')}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={isTogglingContainer}
+                  onClick={() => void handleToggleContainerInEdit(!isContainer)}
+                >
+                  <CrudIcon name="swap" />
+                  <span>{isContainer ? t('ct.switchToLeaf') : t('ct.switchToContainer')}</span>
+                </button>
+              </div>
+            ) : (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={isContainer}
+                  onChange={(e) => setIsContainer(e.target.checked)}
+                />
+                <span>{t('ct.containerCheckbox')}</span>
+              </label>
+            )}
 
             {isContainer ? (
               <label style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-                Types enfants autorisés (optionnel, séparés par des virgules)
+                {t('ct.allowedChildLabel')}
                 <input
                   type="text"
                   placeholder="ex. folder, article, page"
@@ -169,8 +491,13 @@ export function ContentTypesPanel(): ReactElement {
             }}
           >
             <legend style={{ fontWeight: 700, padding: '0 0.4rem' }}>
-              Champs du type de contenu ({fields.length})
+              {t('ct.fieldsLegend', { count: fields.length })}
             </legend>
+            {fields.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--cms-color-muted)' }}>
+                {t('ct.noFields')}
+              </p>
+            ) : null}
             {fields.map((row, idx) => (
               <div
                 key={idx}
@@ -185,7 +512,7 @@ export function ContentTypesPanel(): ReactElement {
                   type="text"
                   required
                   aria-label={`Identifiant du champ ${idx + 1}`}
-                  placeholder="field_id"
+                  placeholder={t('ct.fieldIdPlaceholder')}
                   value={row.identifier}
                   onChange={(e) =>
                     setFields((prev) =>
@@ -206,22 +533,29 @@ export function ContentTypesPanel(): ReactElement {
                     )
                   }
                 >
-                  {(fieldTypesQuery.data?.fieldTypes ?? ['core.text']).map((ft) => (
+                  {registeredFieldTypes.includes(row.fieldType) ? null : (
+                    <option value={row.fieldType}>
+                      {getFieldTypeLabel(row.fieldType, serverFieldTypeLabels)} ({row.fieldType})
+                    </option>
+                  )}
+                  {registeredFieldTypes.map((ft) => (
                     <option key={ft} value={ft}>
-                      {ft}
+                      {getFieldTypeLabel(ft, serverFieldTypeLabels)} ({ft})
                     </option>
                   ))}
                 </select>
                 <input
                   type="text"
-                  required
-                  aria-label={`Libellé du champ ${idx + 1}`}
-                  placeholder="Libellé"
-                  value={row.labelFr}
+                  required={!Object.values(row.labels).some((v) => v.trim().length > 0)}
+                  aria-label={`Libellé du champ ${idx + 1} (${editLocale})`}
+                  placeholder={t('ct.fieldLabelPlaceholder', { locale: editLocale })}
+                  value={row.labels[editLocale] ?? ''}
                   onChange={(e) =>
                     setFields((prev) =>
                       prev.map((item, i) =>
-                        i === idx ? { ...item, labelFr: e.target.value } : item,
+                        i === idx
+                          ? { ...item, labels: { ...item.labels, [editLocale]: e.target.value } }
+                          : item,
                       ),
                     )
                   }
@@ -238,17 +572,39 @@ export function ContentTypesPanel(): ReactElement {
                       )
                     }
                   />
-                  Requis
+                  {t('ct.fieldRequired')}
                 </label>
-                {fields.length > 1 ? (
+                <div style={{ display: 'inline-flex', gap: '0.25rem' }}>
                   <button
                     type="button"
-                    aria-label={`Retirer le champ ${idx + 1}`}
+                    className="cms-btn-icon"
+                    disabled={idx === 0}
+                    title={`Monter le champ ${idx + 1}`}
+                    aria-label={`Monter le champ ${idx + 1}`}
+                    onClick={() => moveField(idx, -1)}
+                  >
+                    <CrudIcon name="up" />
+                  </button>
+                  <button
+                    type="button"
+                    className="cms-btn-icon"
+                    disabled={idx === fields.length - 1}
+                    title={`Descendre le champ ${idx + 1}`}
+                    aria-label={`Descendre le champ ${idx + 1}`}
+                    onClick={() => moveField(idx, 1)}
+                  >
+                    <CrudIcon name="down" />
+                  </button>
+                  <button
+                    type="button"
+                    className="cms-btn-danger cms-btn-icon"
+                    title={`${t('common.remove')} (${idx + 1})`}
+                    aria-label={`${t('common.remove')} ${idx + 1}`}
                     onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
                   >
-                    Retirer
+                    <CrudIcon name="delete" />
                   </button>
-                ) : null}
+                </div>
               </div>
             ))}
 
@@ -258,96 +614,224 @@ export function ContentTypesPanel(): ReactElement {
               onClick={() =>
                 setFields((prev) => [
                   ...prev,
-                  { identifier: '', fieldType: 'core.text', labelFr: '', isRequired: false },
+                  { identifier: '', fieldType: 'core.text', labels: {}, isRequired: false },
                 ])
               }
             >
-              + Ajouter un champ
+              <CrudIcon name="create" />
+              <span>{t('ct.addField')}</span>
             </button>
           </fieldset>
 
           <div className="cms-form-footer">
-            <button type="button" onClick={() => setViewMode('list')}>
-              Annuler
+            {isEdit ? (
+              <button
+                type="button"
+                className="cms-btn-danger"
+                style={{ marginRight: 'auto' }}
+                disabled={(editingCt.contentCount ?? 0) > 0}
+                title={
+                  (editingCt.contentCount ?? 0) > 0
+                    ? t('ct.deleteDisabledHint', { count: editingCt.contentCount ?? 0 })
+                    : undefined
+                }
+                onClick={() => setDeletingCt(editingCt)}
+              >
+                <CrudIcon name="delete" />
+                <span>{t('common.delete')}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                setMessage(null);
+                setEditingCt(null);
+                setViewMode('list');
+              }}
+            >
+              <CrudIcon name="close" />
+              <span>{t('common.cancel')}</span>
             </button>
             <button type="submit" className="cms-btn-primary">
-              Créer le type de contenu
+              <CrudIcon name={isEdit ? 'save' : 'create'} />
+              <span>{isEdit ? t('ct.saveChanges') : t('ct.createSubmit')}</span>
             </button>
           </div>
         </form>
+
+        <ConfirmDangerDialog
+          open={deletingCt !== null}
+          title={
+            deletingCt
+              ? t('ct.deleteDialogTitle', {
+                  name: pickLocalized(deletingCt.name, deletingCt.identifier),
+                })
+              : ''
+          }
+          message={t('ct.deleteDialogMessage')}
+          busy={isDeleting}
+          onCancel={() => setDeletingCt(null)}
+          onConfirm={() => void handleConfirmDelete()}
+        />
       </DedicatedFormView>
     );
   }
 
+  const contentTypes = typesQuery.data ?? [];
+
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       <PageActionBar
-        title="Types de contenus"
-        subtitle="Modélisez les schémas de champs et définissez quels types peuvent contenir d’autres contenus dans l’arbre."
-        badges={[{ label: `${typesQuery.data?.length ?? 0} types`, tone: 'info' }]}
+        title={t('ct.title')}
+        subtitle={t('ct.subtitle')}
+        badges={[{ label: t('ct.countBadge', { count: contentTypes.length }), tone: 'info' }]}
         primaryAction={
-          <button
-            type="button"
-            className="cms-btn-primary"
-            onClick={() => {
-              setMessage(null);
-              setViewMode('create');
-            }}
-          >
-            <span aria-hidden="true">+</span>
-            <span>Nouveau type de contenu</span>
+          <button type="button" className="cms-btn-primary" onClick={openCreate}>
+            <CrudIcon name="create" />
+            <span>{t('ct.newButton')}</span>
           </button>
         }
       />
 
       {message ? (
-        <div role="status" aria-live="polite" className="cms-status-banner cms-status-info">
-          {message}
+        <div
+          role={message.tone === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`cms-status-banner ${message.tone === 'error' ? 'cms-status-error' : 'cms-status-info'}`}
+        >
+          {message.text}
         </div>
       ) : null}
 
-      <div style={{ display: 'grid', gap: '0.75rem' }}>
-        {(typesQuery.data ?? []).map((ct) => (
-          <div key={ct.id} className="cms-card" style={{ gap: '0.5rem' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.75rem',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
-              >
-                <strong>{ct.name['fr-FR'] ?? ct.identifier}</strong>
-                <code>{ct.identifier}</code>
-                {ct.isContainer ? (
-                  <span className="cms-badge cms-badge-ok">✓ Conteneur</span>
-                ) : (
-                  <span className="cms-badge cms-badge-neutral">• Feuille</span>
-                )}
-                {ct.isContainer && ct.allowedChildTypes?.length ? (
-                  <span style={{ fontSize: '0.82rem', color: 'var(--cms-color-muted)' }}>
-                    Enfants autorisés : <code>{ct.allowedChildTypes.join(', ')}</code>
-                  </span>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleToggleContainer(ct.identifier, !ct.isContainer)}
-              >
-                {ct.isContainer ? 'Passer en Feuille' : 'Passer en Conteneur'}
-              </button>
-            </div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
-              Champs :{' '}
-              {ct.fields.map((f) => `${f.identifier} (${f.fieldType})`).join(' · ') || 'Aucun'}
-            </div>
-          </div>
-        ))}
+      <div style={{ overflowX: 'auto' }}>
+        <table aria-label={t('ct.tableAria')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('ct.col.type')}</th>
+              <th scope="col">{t('ct.col.identifier')}</th>
+              <th scope="col">{t('ct.col.nature')}</th>
+              <th scope="col">{t('ct.col.nameSchema')}</th>
+              <th scope="col">{t('ct.col.fields')}</th>
+              <th scope="col">{t('ct.col.contents')}</th>
+              <th scope="col">{t('ct.col.allowedChildren')}</th>
+              <th scope="col">{t('common.actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {contentTypes.length === 0 ? (
+              <tr>
+                <td colSpan={8} style={{ color: 'var(--cms-color-muted)' }}>
+                  {t('ct.empty')}
+                </td>
+              </tr>
+            ) : (
+              contentTypes.map((ct) => {
+                const ctDisplayName = pickLocalized(ct.name, ct.identifier);
+                const contentCount = ct.contentCount ?? 0;
+                const canDelete = contentCount === 0;
+                return (
+                  <tr key={ct.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="cms-breadcrumb-btn"
+                        style={{ fontWeight: 700, fontSize: '0.92rem' }}
+                        onClick={() => openEdit(ct)}
+                      >
+                        {ctDisplayName}
+                      </button>
+                    </td>
+                    <td>
+                      <code>{ct.identifier}</code>
+                    </td>
+                    <td>
+                      {ct.isContainer ? (
+                        <span className="cms-badge cms-badge-ok">✓ {t('ct.container')}</span>
+                      ) : (
+                        <span className="cms-badge cms-badge-neutral">• {t('ct.leaf')}</span>
+                      )}
+                    </td>
+                    <td style={{ fontSize: '0.84rem', color: 'var(--cms-color-muted)' }}>
+                      {ct.nameSchema ? <code>{ct.nameSchema}</code> : '—'}
+                    </td>
+                    <td style={{ fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
+                      <strong style={{ color: 'var(--cms-color-text)' }}>{ct.fields.length}</strong>
+                      {ct.fields.length > 0
+                        ? ` — ${ct.fields
+                            .map(
+                              (f) =>
+                                `${pickLocalized(f.label, f.identifier)} (${getFieldTypeLabel(f.fieldType, serverFieldTypeLabels)})`,
+                            )
+                            .join(' · ')}`
+                        : ` — ${t('common.none')}`}
+                    </td>
+                    <td>
+                      <span
+                        className={`cms-badge ${contentCount > 0 ? 'cms-badge-info' : 'cms-badge-neutral'}`}
+                      >
+                        {contentCount}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}>
+                      {ct.isContainer ? (
+                        ct.allowedChildTypes?.length ? (
+                          <code>{ct.allowedChildTypes.join(', ')}</code>
+                        ) : (
+                          t('common.all')
+                        )
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="cms-btn-icon"
+                          title={`${t('common.edit')} ${ctDisplayName}`}
+                          aria-label={`${t('common.edit')} ${ctDisplayName}`}
+                          onClick={() => openEdit(ct)}
+                        >
+                          <CrudIcon name="edit" />
+                        </button>
+                        <button
+                          type="button"
+                          className="cms-btn-danger cms-btn-icon"
+                          disabled={!canDelete}
+                          title={
+                            canDelete
+                              ? `${t('common.delete')} ${ctDisplayName}`
+                              : t('ct.deleteDisabledHint', { count: contentCount })
+                          }
+                          aria-label={`${t('common.delete')} ${ctDisplayName}`}
+                          onClick={() => setDeletingCt(ct)}
+                        >
+                          <CrudIcon name="delete" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </div>
+
+      <ConfirmDangerDialog
+        open={deletingCt !== null}
+        title={
+          deletingCt
+            ? t('ct.deleteDialogTitle', {
+                name: pickLocalized(deletingCt.name, deletingCt.identifier),
+              })
+            : ''
+        }
+        message={t('ct.deleteDialogMessage')}
+        busy={isDeleting}
+        onCancel={() => setDeletingCt(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

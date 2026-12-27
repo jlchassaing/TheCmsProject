@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { useAdminI18n } from '../i18n/admin-i18n';
+import { CrudIcon } from './CrudIcons';
 
 /** Badge métadonnée affiché dans la barre d'en-tête d'une vue (visibilité de l'état — Nielsen #1). */
 export interface StatusPill {
@@ -28,6 +30,7 @@ export function PageActionBar({
   readonly secondaryActions?: ReactNode;
   readonly dangerAction?: ReactNode;
 }): ReactElement {
+  const { t } = useAdminI18n();
   return (
     <header className="cms-action-bar">
       <div className="cms-action-bar-heading">
@@ -62,7 +65,11 @@ export function PageActionBar({
       </div>
 
       {primaryAction || secondaryActions || dangerAction ? (
-        <div role="toolbar" aria-label="Actions principales" className="cms-action-bar-toolbar">
+        <div
+          role="toolbar"
+          aria-label={t('common.mainActionsAria')}
+          className="cms-action-bar-toolbar"
+        >
           {primaryAction}
           {secondaryActions}
           {dangerAction ? <span className="cms-action-bar-divider" aria-hidden="true" /> : null}
@@ -80,7 +87,7 @@ export function PageActionBar({
 export function DedicatedFormView({
   title,
   description,
-  backLabel = 'Retour',
+  backLabel,
   onCancel,
   children,
 }: {
@@ -90,12 +97,13 @@ export function DedicatedFormView({
   readonly onCancel: () => void;
   readonly children: ReactNode;
 }): ReactElement {
+  const { t } = useAdminI18n();
   return (
     <section aria-label={title} className="cms-form-view">
       <div className="cms-form-view-header">
         <button type="button" onClick={onCancel}>
-          <span aria-hidden="true">←</span>
-          <span>{backLabel}</span>
+          <CrudIcon name="back" />
+          <span>{backLabel ?? t('common.back')}</span>
         </button>
         <div>
           <h1 style={{ margin: 0, fontSize: '1.35rem', lineHeight: 1.25 }}>{title}</h1>
@@ -114,7 +122,7 @@ export function DedicatedFormView({
       </div>
 
       <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--cms-color-muted)' }}>
-        Les champs signalés par un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.
+        {t('common.requiredNotice')}
       </p>
 
       <div className="cms-card">{children}</div>
@@ -171,7 +179,7 @@ export function ConfirmDangerDialog({
   open,
   title,
   message,
-  confirmLabel = 'Confirmer la suppression',
+  confirmLabel,
   busy = false,
   onCancel,
   onConfirm,
@@ -184,6 +192,7 @@ export function ConfirmDangerDialog({
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }): ReactElement | null {
+  const { t } = useAdminI18n();
   const titleId = useId();
   const descId = useId();
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -214,19 +223,30 @@ export function ConfirmDangerDialog({
         className="cms-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={titleId} style={{ margin: 0, fontSize: '1.15rem' }}>
-          <span aria-hidden="true">⚠ </span>
-          {title}
+        <h2
+          id={titleId}
+          style={{
+            margin: 0,
+            fontSize: '1.15rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+          }}
+        >
+          <CrudIcon name="warning" size={18} />
+          <span>{title}</span>
         </h2>
         <p id={descId} style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.55 }}>
           {message}
         </p>
         <div className="cms-form-footer">
           <button ref={cancelBtnRef} type="button" onClick={onCancel} disabled={busy}>
-            Annuler
+            <CrudIcon name="close" />
+            <span>{t('common.cancel')}</span>
           </button>
           <button type="button" className="cms-btn-danger" onClick={onConfirm} disabled={busy}>
-            {busy ? 'Suppression…' : confirmLabel}
+            <CrudIcon name="delete" />
+            <span>{busy ? t('common.deleting') : (confirmLabel ?? t('common.confirmDelete'))}</span>
           </button>
         </div>
       </div>

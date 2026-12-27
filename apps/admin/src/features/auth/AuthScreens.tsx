@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent, type ReactElement } from 'react';
 import { adminApi, ApiProblemError, type AdminSessionUser } from '../../api/client';
 import { PageActionBar } from '../../components/AdminPrimitives';
+import { CrudIcon } from '../../components/CrudIcons';
+import { ADMIN_LOCALES, useAdminI18n } from '../../i18n/admin-i18n';
 import type { AdminColorScheme } from '../../themes/modern-admin-theme';
 
 /**
@@ -16,6 +18,7 @@ export function LoginScreen({
   readonly onToggleColorScheme?: () => void;
   readonly onAuthenticated: (user: AdminSessionUser) => void;
 }): ReactElement {
+  const { locale, setLocale, t } = useAdminI18n();
   const emailId = useId();
   const passwordId = useId();
   const totpId = useId();
@@ -77,30 +80,44 @@ export function LoginScreen({
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '0.5rem',
+            flexWrap: 'wrap',
           }}
         >
           <h1 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--cms-color-primary)' }}>
-            TheCmsProject — Admin
+            {t('auth.loginTitle')}
           </h1>
-          {onToggleColorScheme ? (
-            <button
-              type="button"
-              aria-pressed={colorScheme === 'dark'}
-              aria-label={colorScheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              onClick={onToggleColorScheme}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <select
+              aria-label={t('shell.languageAria')}
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as 'fr-FR' | 'en-US')}
+              style={{ minHeight: '2.2rem', padding: '0.2rem 0.45rem', fontSize: '0.8rem' }}
             >
-              <span aria-hidden="true">{colorScheme === 'dark' ? '☀️' : '🌙'}</span>
-              <span>{colorScheme === 'dark' ? 'Clair' : 'Sombre'}</span>
-            </button>
-          ) : null}
+              {ADMIN_LOCALES.map((loc) => (
+                <option key={loc.code} value={loc.code}>
+                  {loc.shortLabel}
+                </option>
+              ))}
+            </select>
+            {onToggleColorScheme ? (
+              <button
+                type="button"
+                aria-pressed={colorScheme === 'dark'}
+                aria-label={colorScheme === 'dark' ? t('shell.toLightAria') : t('shell.toDarkAria')}
+                onClick={onToggleColorScheme}
+              >
+                <span aria-hidden="true">{colorScheme === 'dark' ? '☀️' : '🌙'}</span>
+                <span>{colorScheme === 'dark' ? t('shell.light') : t('shell.dark')}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <p
           id="login-help-text"
           style={{ margin: 0, fontSize: '0.85rem', color: 'var(--cms-color-muted)' }}
         >
-          Les champs marqués d&apos;un astérisque (<span aria-hidden="true">*</span>) sont
-          obligatoires.
+          {t('common.requiredNotice')}
         </p>
 
         {error ? (
@@ -112,7 +129,7 @@ export function LoginScreen({
 
         <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
           <label htmlFor={emailId}>
-            Adresse e-mail <span aria-hidden="true">*</span>
+            {t('auth.email')} <span aria-hidden="true">*</span>
           </label>
           <input
             id={emailId}
@@ -127,7 +144,7 @@ export function LoginScreen({
 
         <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
           <label htmlFor={passwordId}>
-            Mot de passe <span aria-hidden="true">*</span>
+            {t('auth.password')} <span aria-hidden="true">*</span>
           </label>
           <input
             id={passwordId}
@@ -141,7 +158,7 @@ export function LoginScreen({
         </div>
 
         <div style={{ display: 'grid', gap: '0.3rem', fontSize: '0.875rem' }}>
-          <label htmlFor={totpId}>Code 2FA TOTP (optionnel si 2FA non activée)</label>
+          <label htmlFor={totpId}>{t('auth.totpOptional')}</label>
           <input
             id={totpId}
             type="text"
@@ -154,7 +171,7 @@ export function LoginScreen({
         </div>
 
         <button type="submit" disabled={loading} className="cms-btn-primary">
-          {loading ? 'Connexion en cours…' : 'Se connecter'}
+          {loading ? t('auth.signingIn') : t('auth.signIn')}
         </button>
       </form>
     </main>
@@ -171,6 +188,7 @@ export function MfaSecurityPanel({
   readonly mfaEnabled: boolean;
   readonly onMfaActivated: () => void;
 }): ReactElement {
+  const { t } = useAdminI18n();
   const [setupData, setSetupData] = useState<{
     readonly otpauthUri: string;
     readonly recoveryCodes: readonly string[];
@@ -200,17 +218,18 @@ export function MfaSecurityPanel({
   return (
     <section style={{ display: 'grid', gap: '1.25rem', maxWidth: '52rem' }}>
       <PageActionBar
-        title="Sécurité du compte & 2FA (TOTP)"
-        subtitle="Protégez votre compte Back-office avec un second facteur compatible RFC 6238 et 10 codes de secours chiffrés."
+        title={t('mfa.title')}
+        subtitle={t('mfa.subtitle')}
         badges={[
           {
-            label: mfaEnabled ? '✓ 2FA active' : '⚠ 2FA inactive',
+            label: mfaEnabled ? `✓ ${t('shell.mfaActive')}` : `⚠ ${t('shell.mfaInactive')}`,
             tone: mfaEnabled ? 'ok' : 'warn',
           },
         ]}
         primaryAction={
           <button type="button" className="cms-btn-primary" onClick={() => void handleInit()}>
-            {mfaEnabled ? 'Régénérer un secret 2FA' : 'Configurer la 2FA TOTP'}
+            <CrudIcon name={mfaEnabled ? 'restore' : 'create'} />
+            <span>{mfaEnabled ? t('mfa.regenerate') : t('mfa.configure')}</span>
           </button>
         }
       />
@@ -246,7 +265,8 @@ export function MfaSecurityPanel({
               onChange={(e) => setConfirmCode(e.target.value)}
             />
             <button type="submit" className="cms-btn-primary">
-              Confirmer l&apos;activation
+              <CrudIcon name="check" />
+              <span>Confirmer l&apos;activation</span>
             </button>
           </form>
         </div>
