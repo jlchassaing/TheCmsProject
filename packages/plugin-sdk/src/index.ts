@@ -45,6 +45,8 @@ export interface CmsPluginManifest {
 export interface FieldTypeDefinition<TValue = unknown, TSettings = Record<string, unknown>> {
   /** Identifiant unique namespacé (ex. `core.text`, `core.rich_text`). */
   readonly identifier: string;
+  /** Libellés traduits affichés dans le Back-office (ex. `{ 'fr-FR': 'Texte court', 'en-US': 'Short text' }`). */
+  readonly label?: Readonly<Record<string, string>>;
   /** Schéma Zod validant `FieldDefinition.settings`. */
   readonly settingsSchema: ZodType<TSettings>;
   /** Fabrique du schéma Zod validant la valeur du champ en fonction de `settings`. */

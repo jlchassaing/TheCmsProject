@@ -24,6 +24,7 @@ import {
 import { DomainConflictError, NotFoundError, ValidationError } from '../../errors/domain-errors';
 import type { AuditService } from '../../security/audit';
 import type { PolicyDecisionPoint } from '../../security/pdp';
+import { resolveContentName } from '../content-types/name-schema';
 
 /** Clé constante de verrou consultatif PostgreSQL (`pg_advisory_xact_lock`) pour les mutations structurelles d'arbre. */
 const TREE_MUTATION_ADVISORY_LOCK_KEY = 4_200_001;
@@ -115,7 +116,7 @@ export class LocationTreeService {
       readonly contentTypeIdentifier: string;
       readonly sectionId: string;
       readonly languageCode: string;
-      readonly name: string;
+      readonly name?: string;
       readonly fields: Record<string, unknown>;
       readonly priority?: number;
     },
@@ -224,6 +225,13 @@ export class LocationTreeService {
         }
       }
 
+      const resolvedName = resolveContentName(contentType.nameSchema, finalFields, input.name);
+      if (resolvedName.length === 0) {
+        throw new ValidationError('Le nom du contenu est requis.', {
+          name: ['Renseignez un nom ou remplissez les champs définis par le modèle de nommage.'],
+        });
+      }
+
       const [createdContent] = await tx
         .insert(contents)
         .values({
@@ -255,7 +263,7 @@ export class LocationTreeService {
       await tx.insert(contentTranslations).values({
         contentVersionId: createdVersion.id,
         languageCode: input.languageCode,
-        name: input.name.trim(),
+        name: resolvedName,
         fields: finalFields,
       });
 

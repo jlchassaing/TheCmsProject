@@ -1,6 +1,13 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { DesignConfigDto, DesignTarget, FieldDefinitionDto } from '@cms/shared-types';
+import { and, asc, eq, inArray, like } from 'drizzle-orm';
+import type {
+  DeliveryNavigationNodeDto,
+  DeliveryNavigationResponseDto,
+  DeliveryRouteDto,
+  DesignConfigDto,
+  DesignTarget,
+  FieldDefinitionDto,
+} from '@cms/shared-types';
 import type { CmsDatabase } from '../../db/client';
 import {
   contents,
@@ -140,6 +147,108 @@ export type DeliveryResolveResult =
       readonly alternateUrls: Readonly<Record<string, string>>;
     };
 
+/** Nœud plat pré-filtré servant à assembler le chemin de fer hiérarchique et la liste des routes. */
+export interface FlatNavigationNodeInput {
+  readonly id: bigint;
+  readonly parentId: bigint | null;
+  readonly publicId: string;
+  readonly name: string;
+  readonly contentTypeIdentifier: string;
+  readonly isContainer: boolean;
+  readonly depth: number;
+  readonly priority: number;
+  readonly url: string;
+  readonly alternateUrls: Readonly<Record<string, string>>;
+}
+
+/**
+ * Construit le chemin de fer hiérarchique (`tree`) et la liste plate ordonnée des routes (`routes`)
+ * à partir des nœuds publiés, visibles et autorisés d'un Site.
+ *
+ * @security Écarte automatiquement tout nœud orphelin dont un ancêtre a été exclu (brouillon,
+ *           masqué ou refusé par le PDP), empêchant toute fuite d'arborescence.
+ */
+export function buildNavigationTree(
+  nodes: readonly FlatNavigationNodeInput[],
+  rootId: bigint,
+  maxRelativeDepth?: number,
+): {
+  readonly tree: DeliveryNavigationNodeDto | null;
+  readonly routes: readonly DeliveryRouteDto[];
+} {
+  const byId = new Map<bigint, FlatNavigationNodeInput>();
+  for (const n of nodes) {
+    byId.set(n.id, n);
+  }
+  const root = byId.get(rootId);
+  if (!root) {
+    return { tree: null, routes: [] };
+  }
+
+  const childrenByParent = new Map<bigint, FlatNavigationNodeInput[]>();
+  for (const n of nodes) {
+    if (n.id === rootId || n.parentId === null || !byId.has(n.parentId)) continue;
+    const list = childrenByParent.get(n.parentId);
+    if (list) {
+      list.push(n);
+    } else {
+      childrenByParent.set(n.parentId, [n]);
+    }
+  }
+
+  for (const list of childrenByParent.values()) {
+    list.sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  const routes: DeliveryRouteDto[] = [];
+  const visited = new Set<bigint>();
+
+  const buildNode = (
+    item: FlatNavigationNodeInput,
+    parentPublicId: string | null,
+    relativeDepth: number,
+  ): DeliveryNavigationNodeDto => {
+    visited.add(item.id);
+    routes.push({
+      publicId: item.publicId,
+      name: item.name,
+      contentTypeIdentifier: item.contentTypeIdentifier,
+      depth: relativeDepth,
+      url: item.url,
+      alternateUrls: item.alternateUrls,
+    });
+
+    const childRows =
+      maxRelativeDepth !== undefined && relativeDepth >= maxRelativeDepth
+        ? []
+        : (childrenByParent.get(item.id) ?? []);
+
+    const children: DeliveryNavigationNodeDto[] = [];
+    for (const child of childRows) {
+      if (visited.has(child.id)) continue;
+      children.push(buildNode(child, item.publicId, relativeDepth + 1));
+    }
+
+    return {
+      publicId: item.publicId,
+      parentPublicId,
+      name: item.name,
+      contentTypeIdentifier: item.contentTypeIdentifier,
+      isContainer: item.isContainer,
+      depth: relativeDepth,
+      priority: item.priority,
+      url: item.url,
+      alternateUrls: item.alternateUrls,
+      children,
+    };
+  };
+
+  return {
+    tree: buildNode(root, null, 0),
+    routes,
+  };
+}
+
 /**
  * Service de la **Public Delivery API** (`/api/v1/delivery/*`, `#18`).
  *
@@ -230,6 +339,196 @@ export class DeliveryService {
   }
 
   /**
+   * Charge le **chemin de fer** (arborescence hiérarchique complète) et **toutes les routes**
+   * canoniques publiées et autorisées d'un `Site` en 3 requêtes batch (aucun N+1).
+   *
+   * @security Filtre strictement par sous-arbre du site, statut `PUBLISHED`, visibilité
+   *           (`!hidden && !invisible`) et politiques PDP de l'acteur Anonyme (`site:login`,
+   *           `content:read`, `location:read`).
+   */
+  public async getSiteNavigation(params: {
+    readonly siteOrHost?: string;
+    readonly language?: string;
+    readonly maxDepth?: number;
+  }): Promise<DeliveryNavigationResponseDto> {
+    const resolvedSite = await this.resolveSite(params.siteOrHost);
+    const language =
+      params.language && resolvedSite.site.enabledLanguages.includes(params.language)
+        ? params.language
+        : resolvedSite.site.defaultLanguage;
+
+    const anonActor = await this.authService.resolveAnonymousActor();
+    this.pdp.assertCan(anonActor, {
+      module: 'site',
+      action: 'login',
+      resource: {
+        sectionId: resolvedSite.rootContent.sectionId,
+        locationPath: resolvedSite.rootLocation.pathString,
+        language,
+      },
+    });
+
+    const rootPath = resolvedSite.rootLocation.pathString;
+    // shortcut: capped at 500 nodes per site navigation tree, add cursor/section pagination when a site exceeds 500 published pages
+    const rawRows = await this.db
+      .select({
+        location: locations,
+        content: contents,
+        contentType: contentTypes,
+      })
+      .from(locations)
+      .innerJoin(contents, eq(locations.contentId, contents.id))
+      .innerJoin(contentTypes, eq(contents.contentTypeId, contentTypes.id))
+      .where(
+        and(
+          like(locations.pathString, `${rootPath}%`),
+          eq(locations.hidden, false),
+          eq(locations.invisible, false),
+          eq(contents.status, 'PUBLISHED'),
+        ),
+      )
+      .orderBy(asc(locations.depth), asc(locations.priority), asc(locations.id))
+      .limit(500);
+
+    const authorizedRows = rawRows.filter((r) => {
+      if (!isWithinSiteSubtree(r.location.pathString, rootPath)) return false;
+      const resource = {
+        locationPath: r.location.pathString,
+        contentType: r.contentType.identifier,
+        sectionId: r.content.sectionId,
+        language,
+      };
+      return (
+        this.pdp.can(anonActor, { module: 'content', action: 'read', resource }) &&
+        this.pdp.can(anonActor, { module: 'location', action: 'read', resource })
+      );
+    });
+
+    const contentIds = [...new Set(authorizedRows.map((r) => r.content.id))];
+    const locationIds = authorizedRows.map((r) => r.location.id);
+
+    const [translationRows, aliasRows] = await Promise.all([
+      contentIds.length > 0
+        ? this.db
+            .select({
+              contentId: contentVersions.contentId,
+              languageCode: contentTranslations.languageCode,
+              name: contentTranslations.name,
+            })
+            .from(contentVersions)
+            .innerJoin(
+              contentTranslations,
+              eq(contentTranslations.contentVersionId, contentVersions.id),
+            )
+            .where(
+              and(
+                inArray(contentVersions.contentId, contentIds),
+                eq(contentVersions.status, 'PUBLISHED'),
+              ),
+            )
+        : Promise.resolve([]),
+      locationIds.length > 0
+        ? this.db
+            .select({
+              locationId: urlAliases.locationId,
+              languageCode: urlAliases.languageCode,
+              path: urlAliases.path,
+            })
+            .from(urlAliases)
+            .where(
+              and(
+                eq(urlAliases.siteId, resolvedSite.site.id),
+                eq(urlAliases.isCanonical, true),
+                inArray(urlAliases.locationId, locationIds),
+              ),
+            )
+        : Promise.resolve([]),
+    ]);
+
+    const namesByContentId = new Map<string, Map<string, string>>();
+    for (const tr of translationRows) {
+      let langMap = namesByContentId.get(tr.contentId);
+      if (!langMap) {
+        langMap = new Map();
+        namesByContentId.set(tr.contentId, langMap);
+      }
+      langMap.set(tr.languageCode, tr.name);
+    }
+
+    const aliasesByLocationId = new Map<bigint, Record<string, string>>();
+    for (const al of aliasRows) {
+      let map = aliasesByLocationId.get(al.locationId);
+      if (!map) {
+        map = {};
+        aliasesByLocationId.set(al.locationId, map);
+      }
+      map[al.languageCode] = al.path;
+    }
+
+    const flatNodes: FlatNavigationNodeInput[] = authorizedRows.map((r) => {
+      const langMap = namesByContentId.get(r.content.id);
+      const name =
+        langMap?.get(language) ??
+        langMap?.get(resolvedSite.site.defaultLanguage) ??
+        langMap?.values().next().value ??
+        r.content.id;
+      const isRoot = r.location.id === resolvedSite.rootLocation.id;
+      const alternateUrls: Record<string, string> = isRoot
+        ? Object.fromEntries(resolvedSite.site.enabledLanguages.map((l) => [l, '/']))
+        : { ...(aliasesByLocationId.get(r.location.id) ?? {}) };
+      const url = isRoot
+        ? '/'
+        : (alternateUrls[language] ??
+          alternateUrls[resolvedSite.site.defaultLanguage] ??
+          `/id/${r.location.publicId}`);
+
+      return {
+        id: r.location.id,
+        parentId: r.location.parentId,
+        publicId: r.location.publicId,
+        name,
+        contentTypeIdentifier: r.contentType.identifier,
+        isContainer: r.contentType.isContainer,
+        depth: r.location.depth,
+        priority: r.location.priority,
+        url,
+        alternateUrls,
+      };
+    });
+
+    const { tree, routes } = buildNavigationTree(
+      flatNodes,
+      resolvedSite.rootLocation.id,
+      params.maxDepth,
+    );
+
+    const etagSource = [
+      resolvedSite.site.identifier,
+      language,
+      String(params.maxDepth ?? 'all'),
+      ...authorizedRows.map(
+        (r) =>
+          `${r.location.publicId}:${r.location.priority}:${r.content.modifiedAt.toISOString()}`,
+      ),
+      ...routes.map((r) => `${r.publicId}=${r.url}`),
+    ].join('|');
+    const etag = `"nav-${createHash('sha256').update(etagSource).digest('hex').slice(0, 24)}"`;
+
+    return {
+      etag,
+      site: {
+        identifier: resolvedSite.site.identifier,
+        name: resolvedSite.site.name,
+        defaultLanguage: resolvedSite.site.defaultLanguage,
+        enabledLanguages: resolvedSite.site.enabledLanguages,
+      },
+      language,
+      tree,
+      routes,
+    };
+  }
+
+  /**
    * Résout une route publique par chemin URL (`/`, `/actualites/mon-article`, etc.).
    * Retourne une redirection `301` si un alias historique correspond, ou le contenu publié complet.
    */
@@ -259,7 +558,21 @@ export class DeliveryService {
     const normalizedPath = params.path === '/' ? '/' : normalizeAliasPath(params.path);
 
     let targetLocationId = resolvedSite.rootLocation.id;
-    if (normalizedPath !== '/') {
+    const idRouteMatch =
+      /^\/id\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+        normalizedPath,
+      );
+    if (idRouteMatch?.[1]) {
+      const [loc] = await this.db
+        .select({ id: locations.id })
+        .from(locations)
+        .where(eq(locations.publicId, idRouteMatch[1]))
+        .limit(1);
+      if (!loc) {
+        throw new NotFoundError(`Aucune page publiée pour le chemin "${normalizedPath}".`);
+      }
+      targetLocationId = loc.id;
+    } else if (normalizedPath !== '/') {
       const [alias] = await this.db
         .select()
         .from(urlAliases)

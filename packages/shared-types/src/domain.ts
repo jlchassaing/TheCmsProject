@@ -176,3 +176,47 @@ export interface DesignConfigDto {
    */
   readonly tokenOverrides: Readonly<Record<string, string>>;
 }
+
+/**
+ * Nœud public du chemin de fer (plan arborescent cliquable d'un Site sur la Delivery API).
+ */
+export interface DeliveryNavigationNodeDto {
+  readonly publicId: string;
+  readonly parentPublicId: string | null;
+  readonly name: string;
+  readonly contentTypeIdentifier: string;
+  readonly isContainer: boolean;
+  readonly depth: number;
+  readonly priority: number;
+  readonly url: string;
+  readonly alternateUrls: Readonly<Record<string, string>>;
+  readonly children: readonly DeliveryNavigationNodeDto[];
+}
+
+/**
+ * Entrée plate d'une route publique canonique d'un Site (pour navigation, sitemap, SSG/ISR).
+ */
+export interface DeliveryRouteDto {
+  readonly publicId: string;
+  readonly name: string;
+  readonly contentTypeIdentifier: string;
+  readonly depth: number;
+  readonly url: string;
+  readonly alternateUrls: Readonly<Record<string, string>>;
+}
+
+/**
+ * Réponse publique de `GET /api/v1/delivery/navigation` : chemin de fer hiérarchique + liste plate des routes.
+ */
+export interface DeliveryNavigationResponseDto {
+  readonly etag: string;
+  readonly site: {
+    readonly identifier: string;
+    readonly name: string;
+    readonly defaultLanguage: string;
+    readonly enabledLanguages: readonly string[];
+  };
+  readonly language: string;
+  readonly tree: DeliveryNavigationNodeDto | null;
+  readonly routes: readonly DeliveryRouteDto[];
+}

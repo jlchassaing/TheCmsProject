@@ -25,6 +25,7 @@ export const seoMetaTagsFieldType: FieldTypeDefinition<
   { maxTitleLength?: number | undefined }
 > = {
   identifier: 'seo.meta_tags',
+  label: { 'fr-FR': 'Balises SEO (Meta)', 'en-US': 'SEO Meta Tags' },
   settingsSchema: z
     .object({
       maxTitleLength: z.number().int().min(30).max(120).optional(),

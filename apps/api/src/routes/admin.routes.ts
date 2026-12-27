@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { createDefaultFieldTypeRegistry, type FieldTypeRegistry } from '@cms/field-types';
-import { PluginManager } from '@cms/plugin-sdk';
+import { PluginManager, type CmsPlugin, type FieldTypeDefinition } from '@cms/plugin-sdk';
 import { seoMetaPlugin } from '@cms/plugin-seo-meta';
 import type { AuthenticatedActor } from '@cms/shared-types';
 import {
@@ -77,6 +77,21 @@ function assertTrustedAdminOrigin(request: FastifyRequest, env: ApiEnv): void {
 }
 
 /**
+ * Exécute une sous-requête BFF en retournant `fallback` uniquement si l'acteur n'a pas
+ * la permission RBAC (`ForbiddenError`), tout en propageant les autres erreurs (DB, 401, etc.).
+ */
+export async function orFallbackOnForbidden<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof ForbiddenError) {
+      return fallback;
+    }
+    throw error;
+  }
+}
+
+/**
  * Enregistre l'ensemble des routes métier M1 de l'Admin Management API (`/api/v1/admin/*`).
  *
  * Couvre :
@@ -95,6 +110,11 @@ export async function registerAdminRoutes(
     readonly db: CmsDatabase;
     readonly env: ApiEnv;
     readonly fieldTypes?: FieldTypeRegistry;
+    readonly extraFieldTypes?: readonly FieldTypeDefinition[];
+    readonly plugins?: readonly {
+      readonly plugin: CmsPlugin;
+      readonly config?: Record<string, unknown>;
+    }[];
   },
 ): Promise<void> {
   const app = adminApp.withTypeProvider<ZodTypeProvider>();
@@ -111,8 +131,14 @@ export async function registerAdminRoutes(
   const fieldTypes = deps.fieldTypes ?? createDefaultFieldTypeRegistry();
   const pluginManager = new PluginManager();
   await pluginManager.register(seoMetaPlugin);
+  for (const entry of deps.plugins ?? []) {
+    await pluginManager.register(entry.plugin, entry.config);
+  }
   for (const pluginFt of pluginManager.getRegisteredFieldTypes()) {
     fieldTypes.register(pluginFt);
+  }
+  for (const customFt of deps.extraFieldTypes ?? []) {
+    fieldTypes.register(customFt);
   }
   const authService = new AuthService(deps.db, deps.env, audit);
   const contentTypeService = new ContentTypeService(deps.db, pdp, fieldTypes, audit);
@@ -293,7 +319,10 @@ export async function registerAdminRoutes(
     async (request) => {
       const actor = await requireActor(request);
       pdp.assertCan(actor, { module: 'content_type', action: 'read' });
-      return { fieldTypes: fieldTypes.listIdentifiers() };
+      return {
+        fieldTypes: fieldTypes.listIdentifiers(),
+        fieldTypeLabels: fieldTypes.listLabels(),
+      };
     },
   );
 
@@ -308,6 +337,32 @@ export async function registerAdminRoutes(
     },
   );
 
+  const fieldDefinitionInputSchema = z
+    .object({
+      identifier: simpleIdentifierSchema,
+      fieldType: z.string().min(3).max(100),
+      label: z.record(z.string(), z.string().min(1).max(120)),
+      fieldGroup: z.string().min(1).max(64).optional(),
+      position: z.number().int().min(0).optional(),
+      isRequired: z.boolean().optional(),
+      isTranslatable: z.boolean().optional(),
+      isSearchable: z.boolean().optional(),
+      settings: z.record(z.string(), z.unknown()).optional(),
+    })
+    .strict();
+
+  const mapFieldDefinitionInput = (f: z.infer<typeof fieldDefinitionInputSchema>) => ({
+    identifier: f.identifier,
+    fieldType: f.fieldType,
+    label: f.label,
+    ...(f.fieldGroup !== undefined ? { fieldGroup: f.fieldGroup } : {}),
+    ...(f.position !== undefined ? { position: f.position } : {}),
+    ...(f.isRequired !== undefined ? { isRequired: f.isRequired } : {}),
+    ...(f.isTranslatable !== undefined ? { isTranslatable: f.isTranslatable } : {}),
+    ...(f.isSearchable !== undefined ? { isSearchable: f.isSearchable } : {}),
+    ...(f.settings !== undefined ? { settings: f.settings } : {}),
+  });
+
   app.post(
     '/content-types',
     {
@@ -319,23 +374,10 @@ export async function registerAdminRoutes(
             identifier: simpleIdentifierSchema,
             name: z.record(z.string(), z.string().min(1).max(120)),
             description: z.record(z.string(), z.string().max(500)).optional(),
+            nameSchema: z.string().trim().max(255).optional(),
             isContainer: z.boolean().optional(),
             allowedChildTypes: z.array(simpleIdentifierSchema).nullable().optional(),
-            fields: z.array(
-              z
-                .object({
-                  identifier: simpleIdentifierSchema,
-                  fieldType: z.string().min(3).max(100),
-                  label: z.record(z.string(), z.string().min(1).max(120)),
-                  fieldGroup: z.string().min(1).max(64).optional(),
-                  position: z.number().int().min(0).optional(),
-                  isRequired: z.boolean().optional(),
-                  isTranslatable: z.boolean().optional(),
-                  isSearchable: z.boolean().optional(),
-                  settings: z.record(z.string(), z.unknown()).optional(),
-                })
-                .strict(),
-            ),
+            fields: z.array(fieldDefinitionInputSchema),
           })
           .strict(),
       },
@@ -350,23 +392,14 @@ export async function registerAdminRoutes(
           ...(request.body.description !== undefined
             ? { description: request.body.description }
             : {}),
+          ...(request.body.nameSchema !== undefined ? { nameSchema: request.body.nameSchema } : {}),
           ...(request.body.isContainer !== undefined
             ? { isContainer: request.body.isContainer }
             : {}),
           ...(request.body.allowedChildTypes !== undefined
             ? { allowedChildTypes: request.body.allowedChildTypes }
             : {}),
-          fields: request.body.fields.map((f) => ({
-            identifier: f.identifier,
-            fieldType: f.fieldType,
-            label: f.label,
-            ...(f.fieldGroup !== undefined ? { fieldGroup: f.fieldGroup } : {}),
-            ...(f.position !== undefined ? { position: f.position } : {}),
-            ...(f.isRequired !== undefined ? { isRequired: f.isRequired } : {}),
-            ...(f.isTranslatable !== undefined ? { isTranslatable: f.isTranslatable } : {}),
-            ...(f.isSearchable !== undefined ? { isSearchable: f.isSearchable } : {}),
-            ...(f.settings !== undefined ? { settings: f.settings } : {}),
-          })),
+          fields: request.body.fields.map(mapFieldDefinitionInput),
         },
         { ip: request.ip, requestId: request.id },
       );
@@ -380,29 +413,65 @@ export async function registerAdminRoutes(
       schema: {
         tags: ['ContentTypes'],
         summary:
-          'Met à jour les capacités conteneur (isContainer / allowedChildTypes) d’un ContentType',
+          'Met à jour un ContentType (nom, description, modèle de nommage, capacités conteneur et définitions de champs)',
         params: z.object({ identifier: simpleIdentifierSchema }),
         body: z
           .object({
-            isContainer: z.boolean(),
+            name: z.record(z.string(), z.string().min(1).max(120)).optional(),
+            description: z.record(z.string(), z.string().max(500)).optional(),
+            nameSchema: z.string().trim().max(255).optional(),
+            isContainer: z.boolean().optional(),
             allowedChildTypes: z.array(simpleIdentifierSchema).nullable().optional(),
+            fields: z.array(fieldDefinitionInputSchema).optional(),
           })
-          .strict(),
+          .strict()
+          .refine((body) => Object.keys(body).length > 0, {
+            message: 'Au moins une propriété à mettre à jour est requise.',
+          }),
       },
     },
     async (request) => {
       const actor = await requireActor(request);
-      return contentTypeService.updateContainerConfig(
+      return contentTypeService.update(
         actor,
         request.params.identifier,
         {
-          isContainer: request.body.isContainer,
+          ...(request.body.name !== undefined ? { name: request.body.name } : {}),
+          ...(request.body.description !== undefined
+            ? { description: request.body.description }
+            : {}),
+          ...(request.body.nameSchema !== undefined ? { nameSchema: request.body.nameSchema } : {}),
+          ...(request.body.isContainer !== undefined
+            ? { isContainer: request.body.isContainer }
+            : {}),
           ...(request.body.allowedChildTypes !== undefined
             ? { allowedChildTypes: request.body.allowedChildTypes }
+            : {}),
+          ...(request.body.fields !== undefined
+            ? { fields: request.body.fields.map(mapFieldDefinitionInput) }
             : {}),
         },
         { ip: request.ip, requestId: request.id },
       );
+    },
+  );
+
+  app.delete(
+    '/content-types/:identifier',
+    {
+      schema: {
+        tags: ['ContentTypes'],
+        summary: 'Supprime un ContentType lorsqu’aucun contenu n’en dépend',
+        params: z.object({ identifier: simpleIdentifierSchema }),
+      },
+    },
+    async (request, reply) => {
+      const actor = await requireActor(request);
+      await contentTypeService.delete(actor, request.params.identifier, {
+        ip: request.ip,
+        requestId: request.id,
+      });
+      return reply.status(204).send();
     },
   );
 
@@ -469,7 +538,7 @@ export async function registerAdminRoutes(
             contentTypeIdentifier: simpleIdentifierSchema,
             sectionId: uuidSchema,
             languageCode: z.string().min(2).max(16).default('fr-FR'),
-            name: z.string().trim().min(1).max(255),
+            name: z.string().trim().max(255).optional(),
             fields: z.record(z.string(), z.unknown()),
             priority: z.number().int().optional(),
           })
@@ -485,7 +554,7 @@ export async function registerAdminRoutes(
           contentTypeIdentifier: request.body.contentTypeIdentifier,
           sectionId: request.body.sectionId,
           languageCode: request.body.languageCode,
-          name: request.body.name,
+          ...(request.body.name !== undefined ? { name: request.body.name } : {}),
           fields: request.body.fields,
           ...(request.body.priority !== undefined ? { priority: request.body.priority } : {}),
         },
@@ -912,7 +981,7 @@ export async function registerAdminRoutes(
         }),
         body: z
           .object({
-            name: z.string().trim().min(1).max(255),
+            name: z.string().trim().max(255).optional(),
             fields: z.record(z.string(), z.unknown()),
             changeNote: z.string().max(500).optional(),
           })
@@ -927,7 +996,7 @@ export async function registerAdminRoutes(
         request.params.versionNo,
         request.params.languageCode,
         {
-          name: request.body.name,
+          ...(request.body.name !== undefined ? { name: request.body.name } : {}),
           fields: request.body.fields,
           ...(request.body.changeNote !== undefined ? { changeNote: request.body.changeNote } : {}),
         },
@@ -1369,6 +1438,141 @@ export async function registerAdminRoutes(
         900,
       );
       return { token, expiresInSeconds: 900 };
+    },
+  );
+
+  // --- 9. Admin BFF (Backend For Frontend) : agrégation par vue pour réduire les allers-retours ---
+
+  app.get(
+    '/bff/shell',
+    {
+      schema: {
+        tags: ['Admin BFF'],
+        summary:
+          'Agrège en 1 appel les racines de sections, ContentTypes et Sections pour le Shell Admin',
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      const [sectionRoots, contentTypes, allSections] = await Promise.all([
+        locationTreeService.getSectionRoots(actor),
+        orFallbackOnForbidden(() => contentTypeService.list(actor), []),
+        orFallbackOnForbidden(async () => {
+          pdp.assertCan(actor, { module: 'content', action: 'read' });
+          return deps.db.select().from(sections).orderBy(asc(sections.identifier));
+        }, []),
+      ]);
+      return { sectionRoots, contentTypes, sections: allSections };
+    },
+  );
+
+  app.get(
+    '/bff/locations/:publicId/workspace',
+    {
+      schema: {
+        tags: ['Admin BFF'],
+        summary:
+          'Agrège fil d’Ariane, détails du contenu, versions et alias URL d’une Location en 1 appel',
+        params: z.object({ publicId: uuidSchema }),
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      const breadcrumbs = await locationTreeService.getBreadcrumbs(actor, request.params.publicId);
+      const current = breadcrumbs[breadcrumbs.length - 1];
+      if (!current) {
+        return { breadcrumbs, contentDetails: null, versions: [], aliases: [] };
+      }
+
+      const [contentDetails, versions, aliases] = await Promise.all([
+        locationTreeService.getContentDetails(actor, current.contentId),
+        orFallbackOnForbidden(() => versioningService.listVersions(actor, current.contentId), []),
+        orFallbackOnForbidden(async () => {
+          const rows = await urlAliasService.listLocationAliases(actor, request.params.publicId);
+          return rows.map((r) => ({ ...r, locationId: r.locationId.toString() }));
+        }, []),
+      ]);
+
+      return { breadcrumbs, contentDetails, versions, aliases };
+    },
+  );
+
+  app.get(
+    '/bff/sites-workspace',
+    {
+      schema: {
+        tags: ['Admin BFF'],
+        summary: 'Agrège Sites, Designs hiérarchiques et Plugins chargés en 1 appel',
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      const [allSites, allDesigns, allPlugins] = await Promise.all([
+        orFallbackOnForbidden(() => siteDesignService.listSites(actor), []),
+        orFallbackOnForbidden(() => siteDesignService.listDesigns(actor), []),
+        orFallbackOnForbidden(async () => {
+          pdp.assertCan(actor, { module: 'content_type', action: 'read' });
+          return pluginManager.listPlugins();
+        }, []),
+      ]);
+      return { sites: allSites, designs: allDesigns, plugins: allPlugins };
+    },
+  );
+
+  app.get(
+    '/bff/rbac-workspace',
+    {
+      schema: {
+        tags: ['Admin BFF'],
+        summary: 'Agrège modules RBAC, rôles, utilisateurs, sections et groupes en 1 appel',
+      },
+    },
+    async (request) => {
+      const actor = await requireActor(request);
+      const [modulesList, rolesList, usersList, sectionsList, groupsList] = await Promise.all([
+        orFallbackOnForbidden(async () => {
+          pdp.assertCan(actor, { module: 'role', action: 'read' });
+          return CORE_PERMISSION_MODULES;
+        }, []),
+        orFallbackOnForbidden(async () => {
+          pdp.assertCan(actor, { module: 'role', action: 'read' });
+          const allRoles = await deps.db.select().from(roles).orderBy(asc(roles.identifier));
+          const allPolicies = await deps.db.select().from(policies);
+          return allRoles.map((r) => ({
+            ...r,
+            policies: allPolicies.filter((p) => p.roleId === r.id),
+          }));
+        }, []),
+        orFallbackOnForbidden(async () => {
+          pdp.assertCan(actor, { module: 'user', action: 'read' });
+          return deps.db
+            .select({
+              id: users.id,
+              email: users.email,
+              displayName: users.displayName,
+              isActive: users.isActive,
+              isAnonymous: users.isAnonymous,
+              mfaEnabled: users.mfaEnabled,
+              lastLoginAt: users.lastLoginAt,
+              createdAt: users.createdAt,
+            })
+            .from(users)
+            .orderBy(asc(users.email));
+        }, []),
+        orFallbackOnForbidden(async () => {
+          pdp.assertCan(actor, { module: 'content', action: 'read' });
+          return deps.db.select().from(sections).orderBy(asc(sections.identifier));
+        }, []),
+        orFallbackOnForbidden(() => rbacService.listUserGroups(actor), []),
+      ]);
+
+      return {
+        modules: modulesList,
+        roles: rolesList,
+        users: usersList,
+        sections: sectionsList,
+        userGroups: groupsList,
+      };
     },
   );
 }

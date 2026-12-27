@@ -11,9 +11,9 @@ import { createDatabase } from './client';
  * @param pool - Pool PostgreSQL cible.
  * @returns Liste des noms de fichiers de migrations nouvellement appliquées.
  */
-export async function runMigrations(pool: Pool): Promise<string[]> {
+export async function runMigrations(pool: Pool, customMigrationsDir?: string): Promise<string[]> {
   const currentDir = dirname(fileURLToPath(import.meta.url));
-  const migrationsDir = join(currentDir, 'migrations');
+  const migrationsDir = customMigrationsDir ?? join(currentDir, 'migrations');
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -27,6 +27,7 @@ export async function runMigrations(pool: Pool): Promise<string[]> {
   );
   const applied = new Set(appliedRes.rows.map((row) => row.filename));
 
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- migrationsDir provient de la configuration serveur interne, jamais d'une entrée utilisateur
   const files = (await readdir(migrationsDir))
     // SECURITY : n'exécuter que des fichiers SQL conformes au nommage strict de migration
     .filter((file) => /^\d{4}_[a-z0-9_]+\.sql$/.test(file))

@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./app": "./src/app.ts",
+    "./config/env": "./src/config/env.ts",
+    "./db/client": "./src/db/client.ts",
+    "./db/migrate": "./src/db/migrate.ts",
+    "./errors": "./src/errors/domain-errors.ts",
+    "./delivery": "./src/modules/delivery/delivery.service.ts"
+  },
   "scripts": {
     "dev": "tsx watch --env-file=../../.env src/server.ts",
     "build": "tsup src/server.ts --format esm --target node22 --out-dir dist --clean",

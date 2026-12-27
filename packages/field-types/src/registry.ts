@@ -80,6 +80,17 @@ export class FieldTypeRegistry {
   public listIdentifiers(): readonly string[] {
     return [...this.types.keys()];
   }
+
+  /**
+   * Retourne les libellés traduits (`fr-FR`, `en-US`, …) de tous les `FieldTypes` enregistrés.
+   */
+  public listLabels(): Readonly<Record<string, Readonly<Record<string, string>>>> {
+    const out: Record<string, Readonly<Record<string, string>>> = {};
+    for (const [id, def] of this.types.entries()) {
+      out[id] = def.label ?? { 'fr-FR': id, 'en-US': id };
+    }
+    return out;
+  }
 }
 
 /**
@@ -104,6 +115,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.text',
+    label: { 'fr-FR': 'Texte court', 'en-US': 'Short text' },
     settingsSchema: textSettings,
     createValueSchema: (s) => {
       let schema = z
@@ -128,6 +140,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.textarea',
+    label: { 'fr-FR': 'Texte long (multiligne)', 'en-US': 'Long text (multiline)' },
     settingsSchema: textareaSettings,
     createValueSchema: (s) => {
       let schema = z.string().max(s.maxLength);
@@ -151,6 +164,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.rich_text',
+    label: { 'fr-FR': 'Texte riche (HTML)', 'en-US': 'Rich text (HTML)' },
     settingsSchema: richTextSettings,
     createValueSchema: (s) =>
       z
@@ -171,6 +185,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 4. core.slug — Segment URL normalisé
   registry.register({
     identifier: 'core.slug',
+    label: { 'fr-FR': 'Slug URL', 'en-US': 'URL Slug' },
     settingsSchema: z.object({ sourceField: z.string().max(100).optional() }).strict(),
     createValueSchema: () => slugSchema,
     sanitize: (v) => v.trim().toLowerCase(),
@@ -188,6 +203,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.image',
+    label: { 'fr-FR': 'Image', 'en-US': 'Image' },
     settingsSchema: imageSettings,
     createValueSchema: (s) =>
       z
@@ -211,6 +227,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 6. core.file — Fichier document sécurisé
   registry.register({
     identifier: 'core.file',
+    label: { 'fr-FR': 'Fichier', 'en-US': 'File' },
     settingsSchema: z
       .object({
         allowedMimeTypes: z.array(z.string().min(3).max(128)).max(20).optional(),
@@ -230,6 +247,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 7. core.date — Date calendaire YYYY-MM-DD
   registry.register({
     identifier: 'core.date',
+    label: { 'fr-FR': 'Date', 'en-US': 'Date' },
     settingsSchema: z.object({}).strict(),
     createValueSchema: () =>
       z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format de date ISO YYYY-MM-DD attendu.'),
@@ -240,6 +258,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 8. core.datetime — Date & heure ISO 8601 UTC + fuseau
   registry.register({
     identifier: 'core.datetime',
+    label: { 'fr-FR': 'Date et heure', 'en-US': 'Date & time' },
     settingsSchema: z.object({ defaultTimezone: z.string().max(64).default('UTC') }).strict(),
     createValueSchema: () =>
       z
@@ -258,6 +277,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.integer',
+    label: { 'fr-FR': 'Nombre entier', 'en-US': 'Integer' },
     settingsSchema: numberSettings,
     createValueSchema: (s) => {
       let schema = z.number().int();
@@ -272,6 +292,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 10. core.float
   registry.register({
     identifier: 'core.float',
+    label: { 'fr-FR': 'Nombre décimal', 'en-US': 'Decimal number' },
     settingsSchema: numberSettings,
     createValueSchema: (s) => {
       let schema = z.number().finite();
@@ -286,6 +307,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 11. core.boolean
   registry.register({
     identifier: 'core.boolean',
+    label: { 'fr-FR': 'Booléen (Oui/Non)', 'en-US': 'Boolean (Yes/No)' },
     settingsSchema: z.object({ defaultValue: z.boolean().default(false) }).strict(),
     createValueSchema: () => z.boolean(),
     sanitize: (v) => v,
@@ -304,6 +326,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register<string | string[], z.infer<typeof selectSettings>>({
     identifier: 'core.select',
+    label: { 'fr-FR': 'Liste déroulante', 'en-US': 'Selection list' },
     settingsSchema: selectSettings,
     createValueSchema: (s) => {
       const allowed = new Set(s.options.map((o) => o.value));
@@ -318,6 +341,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 13. core.email
   registry.register({
     identifier: 'core.email',
+    label: { 'fr-FR': 'Adresse e-mail', 'en-US': 'Email address' },
     settingsSchema: z.object({}).strict(),
     createValueSchema: () => z.string().trim().email().max(255),
     sanitize: (v) => v.trim().toLowerCase(),
@@ -327,6 +351,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 14. core.url — Lien validé anti-XSS / anti-open-redirect
   registry.register({
     identifier: 'core.url',
+    label: { 'fr-FR': 'Lien / URL', 'en-US': 'Link / URL' },
     settingsSchema: z.object({}).strict(),
     createValueSchema: () =>
       z
@@ -343,6 +368,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 15. core.color — Couleur CSS validée
   registry.register({
     identifier: 'core.color',
+    label: { 'fr-FR': 'Couleur', 'en-US': 'Color' },
     settingsSchema: z.object({}).strict(),
     createValueSchema: () =>
       z
@@ -358,6 +384,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 16. core.geo_point
   registry.register({
     identifier: 'core.geo_point',
+    label: { 'fr-FR': 'Coordonnées GPS', 'en-US': 'GPS Coordinates' },
     settingsSchema: z.object({}).strict(),
     createValueSchema: () =>
       z
@@ -378,6 +405,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.json',
+    label: { 'fr-FR': 'Données JSON', 'en-US': 'JSON Data' },
     settingsSchema: jsonSettings,
     createValueSchema: (s) =>
       z
@@ -400,6 +428,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.content_relation',
+    label: { 'fr-FR': 'Relation vers un contenu', 'en-US': 'Content relation' },
     settingsSchema: relationSettings,
     createValueSchema: (s) => z.array(uuidSchema).max(s.multiple ? s.maxItems : 1),
     sanitize: (v) => [...new Set(v)],
@@ -409,6 +438,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
   // 19. core.location_relation
   registry.register({
     identifier: 'core.location_relation',
+    label: { 'fr-FR': 'Relation vers un emplacement', 'en-US': 'Location relation' },
     settingsSchema: relationSettings,
     createValueSchema: (s) => z.array(uuidSchema).max(s.multiple ? s.maxItems : 1),
     sanitize: (v) => [...new Set(v)],
@@ -423,6 +453,7 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
     .strict();
   registry.register({
     identifier: 'core.repeater',
+    label: { 'fr-FR': 'Liste répétable', 'en-US': 'Repeater list' },
     settingsSchema: repeaterSettings,
     createValueSchema: (s) =>
       z

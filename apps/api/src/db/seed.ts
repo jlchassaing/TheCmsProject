@@ -346,47 +346,56 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
       {
         identifier: 'folder',
         name: { 'fr-FR': 'Dossier', 'en-US': 'Folder' },
+        nameSchema: '<name>',
         isContainer: true,
       },
       {
         identifier: 'site_root',
         name: { 'fr-FR': 'Racine de site', 'en-US': 'Site Root' },
+        nameSchema: '<name>',
         isContainer: true,
       },
       {
         identifier: 'user_group',
         name: { 'fr-FR': 'Groupe d’utilisateurs', 'en-US': 'User Group' },
+        nameSchema: '<name>',
         isContainer: true,
         allowedChildTypes: ['user_group', 'user'],
       },
       {
         identifier: 'user',
         name: { 'fr-FR': 'Utilisateur', 'en-US': 'User' },
+        nameSchema: '<display_name>',
         isContainer: false,
       },
       {
         identifier: 'article',
         name: { 'fr-FR': 'Article', 'en-US': 'Article' },
+        nameSchema: '<title>',
         isContainer: false,
       },
       {
         identifier: 'page',
         name: { 'fr-FR': 'Page', 'en-US': 'Page' },
+        nameSchema: '',
         isContainer: true,
       },
       {
         identifier: 'image',
         name: { 'fr-FR': 'Image', 'en-US': 'Image' },
+        nameSchema: '<title>',
         isContainer: false,
       },
       {
         identifier: 'file',
         name: { 'fr-FR': 'Fichier', 'en-US': 'File' },
+        nameSchema: '<title>',
         isContainer: false,
       },
       {
         identifier: 'video',
         name: { 'fr-FR': 'Vidéo', 'en-US': 'Video' },
+        nameSchema: '<title>',
         isContainer: false,
       },
     ])

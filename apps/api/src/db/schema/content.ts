@@ -41,6 +41,7 @@ export const contentTypes = pgTable(
     identifier: varchar('identifier', { length: 100 }).notNull(),
     name: jsonb('name').$type<LocalizedTextMap>().notNull(),
     description: jsonb('description').$type<LocalizedTextMap>().notNull().default({}),
+    nameSchema: varchar('name_schema', { length: 255 }).notNull().default(''),
     isContainer: boolean('is_container').notNull().default(false),
     defaultSortField: varchar('default_sort_field', { length: 50 }).notNull().default('priority'),
     defaultSortOrder: varchar('default_sort_order', { length: 4 }).notNull().default('ASC'),

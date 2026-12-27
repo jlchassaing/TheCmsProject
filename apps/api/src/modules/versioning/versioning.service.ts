@@ -18,6 +18,7 @@ import {
 import { DomainConflictError, NotFoundError, ValidationError } from '../../errors/domain-errors';
 import type { AuditService } from '../../security/audit';
 import type { PolicyDecisionPoint } from '../../security/pdp';
+import { resolveContentName } from '../content-types/name-schema';
 import { slugifyTitle, type UrlAliasService } from '../i18n/url-alias.service';
 
 /** Entrée unitaire de diff entre deux versions d'un champ. */
@@ -205,7 +206,7 @@ export class ContentVersioningService {
     versionNo: number,
     languageCode: string,
     input: {
-      readonly name: string;
+      readonly name?: string;
       readonly fields: Record<string, unknown>;
       readonly changeNote?: string;
     },
@@ -286,11 +287,22 @@ export class ContentVersioningService {
         )
         .limit(1);
 
+      const resolvedName = resolveContentName(
+        ctx.contentType.nameSchema,
+        finalFields,
+        input.name ?? existing?.name,
+      );
+      if (resolvedName.length === 0) {
+        throw new ValidationError('Le nom du contenu est requis.', {
+          name: ['Renseignez un nom ou remplissez les champs définis par le modèle de nommage.'],
+        });
+      }
+
       let saved;
       if (existing) {
         [saved] = await tx
           .update(contentTranslations)
-          .set({ name: input.name.trim(), fields: finalFields, updatedAt: new Date() })
+          .set({ name: resolvedName, fields: finalFields, updatedAt: new Date() })
           .where(eq(contentTranslations.id, existing.id))
           .returning();
       } else {
@@ -299,7 +311,7 @@ export class ContentVersioningService {
           .values({
             contentVersionId: version.id,
             languageCode,
-            name: input.name.trim(),
+            name: resolvedName,
             fields: finalFields,
           })
           .returning();

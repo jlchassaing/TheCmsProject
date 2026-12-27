@@ -12,6 +12,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import type { CmsPlugin, FieldTypeDefinition } from '@cms/plugin-sdk';
 import type { ProblemDetails } from '@cms/shared-types';
 import type { ApiEnv } from './config/env';
 import type { CmsDatabase } from './db/client';
@@ -30,7 +31,19 @@ export interface ReadinessChecks {
   readonly checkRedis: () => Promise<boolean>;
 }
 
-/** Options facultatives de construction de l'application Fastify. */
+/** Déclaration d'un plugin CMS avec sa configuration optionnelle à enregistrer au démarrage. */
+export interface CmsPluginRegistration<TConfig = Record<string, unknown>> {
+  readonly plugin: CmsPlugin<TConfig>;
+  readonly config?: TConfig;
+}
+
+/** Contexte transmis aux hooks d'extension de routes Admin ou Delivery. */
+export interface RouteExtensionContext {
+  readonly env: ApiEnv;
+  readonly db?: CmsDatabase;
+}
+
+/** Options facultatives de construction et d'extension de l'application Fastify. */
 export interface BuildAppOptions {
   /** Instance Drizzle PostgreSQL (si fournie, monte toutes les routes métier Admin). */
   readonly db?: CmsDatabase;
@@ -38,6 +51,20 @@ export interface BuildAppOptions {
   readonly readinessChecks?: ReadinessChecks;
   /** Désactive les logs pendant les tests automatisés si `true`. */
   readonly disableLogging?: boolean;
+  /** Plugins CMS additionnels enregistrés via `PluginManager` avec contrôle des capacités. */
+  readonly plugins?: readonly CmsPluginRegistration[];
+  /** `FieldTypes` personnalisés enregistrés en complément des 20 types cœur. */
+  readonly fieldTypes?: readonly FieldTypeDefinition[];
+  /** Hook développeur permettant de monter des routes Admin personnalisées sous `/api/v1/admin/*`. */
+  readonly extendAdminApp?: (
+    adminApp: FastifyInstance,
+    ctx: RouteExtensionContext,
+  ) => Promise<void> | void;
+  /** Hook développeur permettant de monter des routes publiques lecture seule sous `/api/v1/delivery/*`. */
+  readonly extendDeliveryApp?: (
+    deliveryApp: FastifyInstance,
+    ctx: RouteExtensionContext,
+  ) => Promise<void> | void;
 }
 
 /**
@@ -305,7 +332,19 @@ export async function buildApp(
       );
 
       if (options.db) {
-        await registerAdminRoutes(adminApp, { db: options.db, env });
+        await registerAdminRoutes(adminApp, {
+          db: options.db,
+          env,
+          ...(options.plugins ? { plugins: options.plugins } : {}),
+          ...(options.fieldTypes ? { extraFieldTypes: options.fieldTypes } : {}),
+        });
+      }
+
+      if (options.extendAdminApp) {
+        await options.extendAdminApp(adminApp, {
+          env,
+          ...(options.db ? { db: options.db } : {}),
+        });
       }
     },
     { prefix: '/api/v1/admin' },
@@ -354,6 +393,13 @@ export async function buildApp(
 
       if (options.db) {
         await registerDeliveryRoutes(deliveryApp, { db: options.db, env });
+      }
+
+      if (options.extendDeliveryApp) {
+        await options.extendDeliveryApp(deliveryApp, {
+          env,
+          ...(options.db ? { db: options.db } : {}),
+        });
       }
     },
     { prefix: '/api/v1/delivery' },

@@ -55,6 +55,35 @@ export async function registerDeliveryRoutes(
   );
 
   app.get(
+    '/navigation',
+    {
+      schema: {
+        tags: ['Delivery'],
+        summary: 'Retourne le chemin de fer hiérarchique et toutes les routes publiées d’un Site',
+        querystring: z.object({
+          site: z.string().min(1).max(128).optional(),
+          lang: z.string().min(2).max(16).optional(),
+          maxDepth: z.coerce.number().int().min(0).max(12).optional(),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const siteOrHost = request.query.site ?? request.headers.host;
+      const nav = await deliveryService.getSiteNavigation({
+        ...(siteOrHost ? { siteOrHost } : {}),
+        ...(request.query.lang ? { language: request.query.lang } : {}),
+        ...(request.query.maxDepth !== undefined ? { maxDepth: request.query.maxDepth } : {}),
+      });
+      reply.header('ETag', nav.etag);
+      reply.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      if (request.headers['if-none-match'] === nav.etag) {
+        return reply.status(304).send();
+      }
+      return nav;
+    },
+  );
+
+  app.get(
     '/resolve',
     {
       schema: {
