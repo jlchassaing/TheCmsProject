@@ -1,10 +1,11 @@
 {
-  "name": "@thecmsproject/backend",
+  "name": "@jlchassaing/cms-backend",
   "version": "1.0.0",
   "description": "Backend extensible de TheCmsProject — serveur Fastify sécurisé (Admin/BFF/Delivery), migrations PostgreSQL, SDK plugins & FieldTypes.",
   "license": "MIT",
   "type": "module",
   "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
     "access": "public"
   },
   "repository": {
