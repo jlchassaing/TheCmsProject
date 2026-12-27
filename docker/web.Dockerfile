@@ -3,7 +3,7 @@ FROM node:22-alpine AS builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm install -g pnpm@12.3.4
+RUN npm install -g pnpm@12.31.0
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml tsconfig.base.json pnpm-lock.yaml ./
 COPY packages/ ./packages/
