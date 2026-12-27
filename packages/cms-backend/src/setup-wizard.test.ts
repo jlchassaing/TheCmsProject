@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +10,18 @@ import {
   parseSetupArgs,
   runSetupWizard,
 } from './setup-wizard';
+
+function readFileAndMode(path: string): { readonly content: string; readonly mode: number } {
+  const fd = openSync(path, 'r');
+  try {
+    return {
+      mode: fstatSync(fd).mode & 0o777,
+      content: readFileSync(fd, 'utf8'),
+    };
+  } finally {
+    closeSync(fd);
+  }
+}
 
 describe('SECURITY & Setup — cms-setup installation wizard', () => {
   it('generates valid .env passing strict apiEnvSchema for docker, local and managed TLS databases', () => {
@@ -74,10 +86,10 @@ describe('SECURITY & Setup — cms-setup installation wizard', () => {
 
       const envPath = join(dir, '.env');
       const composePath = join(dir, 'docker-compose.cms.yml');
-      const mode = statSync(envPath).mode & 0o777;
-      expect(mode).toBe(0o600);
-      expect(readFileSync(envPath, 'utf8')).toContain('DATABASE_URL=postgresql://');
-      expect(readFileSync(composePath, 'utf8')).toContain('postgres:16-alpine');
+      const firstEnv = readFileAndMode(envPath);
+      expect(firstEnv.mode).toBe(0o600);
+      expect(firstEnv.content).toContain('DATABASE_URL=postgresql://');
+      expect(readFileAndMode(composePath).content).toContain('postgres:16-alpine');
       expect(buildStandaloneComposeFile('s3')).toContain('rustfs/rustfs');
 
       await expect(
@@ -85,7 +97,7 @@ describe('SECURITY & Setup — cms-setup installation wizard', () => {
       ).rejects.toThrow(/existe déjà/);
 
       await runSetupWizard(['--db=docker', '--storage=s3', '--mode=packages', '--force'], dir);
-      expect(readFileSync(envPath, 'utf8')).toContain('STORAGE_PROVIDER=s3');
+      expect(readFileAndMode(envPath).content).toContain('STORAGE_PROVIDER=s3');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -331,12 +331,13 @@ Usage :
   let storage: StoragePreset = args.storage ?? (isMonorepo ? 's3' : 'local');
   let writeCompose = args.writeCompose;
 
+  let allowOverwrite = args.force;
   if (!args.nonInteractive) {
     const rl = createInterface({ input: defaultInput, output: defaultOutput });
     try {
       console.log('\n=== Assistant d’installation TheCmsProject ===\n');
 
-      if (existsSync(targetEnvPath) && !args.force) {
+      if (existsSync(targetEnvPath) && !allowOverwrite) {
         const overwrite = (
           await rl.question(`Le fichier ${args.outPath} existe déjà. L'écraser ? (o/N) : `)
         )
@@ -346,6 +347,7 @@ Usage :
           console.log('Installation annulée — fichier .env conservé.');
           return;
         }
+        allowOverwrite = true;
       }
 
       if (!args.mode) {
@@ -394,10 +396,6 @@ Usage :
     } finally {
       rl.close();
     }
-  } else if (existsSync(targetEnvPath) && !args.force) {
-    throw new Error(
-      `Le fichier ${args.outPath} existe déjà. Utilisez --force pour autoriser l'écrasement.`,
-    );
   }
 
   const generated = buildEnvFileContent({
@@ -412,8 +410,21 @@ Usage :
     ...(dbName ? { dbName } : {}),
   });
 
-  // SECURITY : permissions 0600 pour limiter la lecture des secrets au propriétaire courant
-  writeFileSync(targetEnvPath, generated.envContent, { encoding: 'utf8', mode: 0o600 });
+  // SECURITY : écriture atomique ('wx' empêche tout TOCTOU) + permissions 0600
+  try {
+    writeFileSync(targetEnvPath, generated.envContent, {
+      encoding: 'utf8',
+      mode: 0o600,
+      flag: allowOverwrite ? 'w' : 'wx',
+    });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') {
+      throw new Error(
+        `Le fichier ${args.outPath} existe déjà. Utilisez --force pour autoriser l'écrasement.`,
+      );
+    }
+    throw err;
+  }
   console.log(`\n✓ Configuration générée : ${targetEnvPath} (chmod 600)`);
 
   if (writeCompose && dbPreset === 'docker') {
