@@ -14,6 +14,10 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN pnpm --filter @cms/admin build
 
 FROM nginxinc/nginx-unprivileged:1.31-alpine AS runner
+# SECURITY : patch des paquets OS Alpine puis retour immédiat sous l'UID non-root nginx (101)
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY docker/admin.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/apps/admin/dist /usr/share/nginx/html
 EXPOSE 8080
