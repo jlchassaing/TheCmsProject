@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@cms/shared-types": ["../shared-types/src/index.ts"],
+      "@cms/validation": ["../validation/src/index.ts"],
+      "@cms/plugin-sdk": ["../plugin-sdk/src/index.ts"],
+      "@cms/field-types": ["../field-types/src/index.ts"],
+      "@cms/richtext-ckeditor": ["../richtext-ckeditor/src/index.ts"],
+      "@cms/plugin-seo-meta": ["../../plugins/seo-meta/src/index.ts"],
+      "@cms/plugin-webhook-revalidator": ["../../plugins/webhook-revalidator/src/index.ts"],
+      "@cms/api/app": ["../../apps/api/src/app.ts"],
+      "@cms/api/config/env": ["../../apps/api/src/config/env.ts"],
+      "@cms/api/db/client": ["../../apps/api/src/db/client.ts"],
+      "@cms/api/db/migrate": ["../../apps/api/src/db/migrate.ts"],
+      "@cms/api/errors": ["../../apps/api/src/errors/domain-errors.ts"],
+      "@cms/api/delivery": ["../../apps/api/src/modules/delivery/delivery.service.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "tsup.config.ts"]
+}

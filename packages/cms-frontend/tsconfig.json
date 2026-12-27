@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "paths": {
+      "@cms/shared-types": ["../shared-types/src/index.ts"],
+      "@cms/validation": ["../validation/src/index.ts"],
+      "@cms/theme-engine": ["../theme-engine/src/index.ts"],
+      "@cms/theme-default": ["../theme-default/src/index.tsx"],
+      "@cms/theme-admin": ["../theme-admin/src/index.tsx"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tsup.config.ts"]
+}
