@@ -1,6 +1,6 @@
 {
   "name": "@thecmsproject/backend",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Backend extensible de TheCmsProject — serveur Fastify sécurisé (Admin/BFF/Delivery), migrations PostgreSQL, SDK plugins & FieldTypes.",
   "license": "MIT",
   "type": "module",

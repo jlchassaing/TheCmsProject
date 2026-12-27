@@ -12,7 +12,9 @@ coverage/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 *.tsbuildinfo
+*.tgz
 apps/web/next-env.d.ts
+apps/web/AGENTS.md
 
 # Environnement & secrets (SECURITY : ne jamais versionner de secrets)
 .env

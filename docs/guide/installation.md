@@ -6,12 +6,12 @@ Ce guide détaille l'installation complète de **TheCmsProject** en environnemen
 
 ## 1. Prérequis système
 
-| Outil                       | Version minimale                   | Vérification             |
-| :-------------------------- | :--------------------------------- | :----------------------- |
-| **Node.js**                 | `>= 22.0.0`                        | `node -v`                |
-| **pnpm**                    | `>= 10.0.0` (testé avec `12.x`)    | `pnpm -v`                |
-| **Docker & Docker Compose** | Docker Engine `24+`, Compose `v2+` | `docker compose version` |
-| **Git**                     | `2.30+`                            | `git --version`          |
+| Outil                       | Version minimale                    | Vérification             |
+| :-------------------------- | :---------------------------------- | :----------------------- |
+| **Node.js**                 | `>= 22.0.0`                         | `node -v`                |
+| **pnpm**                    | `>= 12.10.0` (testé avec `12.31.0`) | `pnpm -v`                |
+| **Docker & Docker Compose** | Docker Engine `24+`, Compose `v2+`  | `docker compose version` |
+| **Git**                     | `2.30+`                             | `git --version`          |
 
 ---
 
@@ -23,7 +23,9 @@ cd TheCmsProject
 pnpm install
 ```
 
-Le monorepo regroupe **14 workspaces** (`apps/api`, `apps/admin`, `apps/web`, `packages/*`, `plugins/*`).
+Le monorepo regroupe **16 workspaces** (`apps/api`, `apps/admin`, `apps/web`, `packages/*`, `plugins/*`).
+
+> **Installation dans un projet externe (sans cloner le monorepo)** : vous pouvez installer séparément `@thecmsproject/backend` et/ou `@thecmsproject/frontend` en tant que paquets npm. Consultez le guide [Personnalisation & Paquets npm](./customization.md).
 
 ---
 

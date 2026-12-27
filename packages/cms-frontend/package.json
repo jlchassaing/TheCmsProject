@@ -1,6 +1,6 @@
 {
   "name": "@thecmsproject/frontend",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Frontend SDK autonome de TheCmsProject — client Delivery/BFF (pages, chemin de fer, preview, médias) et moteur de thèmes hiérarchiques React.",
   "license": "MIT",
   "type": "module",
