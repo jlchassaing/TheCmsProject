@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile sécurisé (non-root nginx) pour @cms/admin (SPA React/Vite)
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install -g pnpm@12.3.4

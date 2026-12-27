@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile sécurisé (non-root) pour @cms/api
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install -g pnpm@12.3.4
@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile --filter @cms/api...
 RUN pnpm --filter @cms/api build
 RUN CI=true pnpm prune --prod
 
-FROM node:22-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app/apps/api
 ENV NODE_ENV=production
 # SECURITY : exécution sous utilisateur non-root dédié

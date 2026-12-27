@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile sécurisé (non-root) pour @cms/web (Next.js standalone)
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -12,7 +12,7 @@ COPY apps/web/ ./apps/web/
 RUN pnpm install --frozen-lockfile --filter @cms/web...
 RUN pnpm --filter @cms/web build
 
-FROM node:22-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
