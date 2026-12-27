@@ -1,0 +1,12 @@
+# Propriétaire par défaut pour toute revue de code
+* @jlchassaing
+
+# Zones critiques sécurité, authentification, RBAC/ABAC, migrations & CI
+/apps/api/src/security/ @jlchassaing
+/apps/api/src/modules/auth/ @jlchassaing
+/apps/api/src/modules/rbac/ @jlchassaing
+/apps/api/src/db/migrations/ @jlchassaing
+/packages/validation/ @jlchassaing
+/packages/richtext-ckeditor/ @jlchassaing
+/.github/ @jlchassaing
+/docker/ @jlchassaing
