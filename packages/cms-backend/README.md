@@ -10,10 +10,11 @@ Configurez le registre GitHub Packages dans `.npmrc` :
 @jlchassaing:registry=https://npm.pkg.github.com
 ```
 
-Puis installez le paquet :
+Puis installez le paquet et lancez l'assistant de configuration de base de données :
 
 ```bash
 pnpm add @jlchassaing/cms-backend
+pnpm exec cms-setup
 ```
 
 ## Points d'entrée

@@ -12,6 +12,7 @@
   "scripts": {
     "dev:infra": "docker compose up -d postgres redis rustfs",
     "dev:infra:down": "docker compose down",
+    "setup:install": "pnpm --filter @jlchassaing/cms-backend build && node packages/cms-backend/dist/cli-setup.js",
     "dev:api": "pnpm --filter @cms/api dev",
     "dev:admin": "pnpm --filter @cms/admin dev",
     "dev:web": "pnpm --filter @cms/web dev",

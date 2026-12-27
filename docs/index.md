@@ -7,14 +7,14 @@ hero:
   tagline: TypeScript strict · Arbre découplé Content / Location · RBAC/ABAC · Designs hiérarchiques · Conformité RGAA AA & OWASP ASVS
   actions:
     - theme: brand
-      text: Installation (5 min)
+      text: Installer via paquets npm
+      link: /guide/install-packages
+    - theme: alt
+      text: Démarrage Dev (Monorepo)
       link: /guide/installation
     - theme: alt
-      text: Prise en main rapide
-      link: /guide/getting-started
-    - theme: alt
-      text: Guide Back-office
-      link: /guide/user-guide
+      text: Personnalisation
+      link: /guide/customization
 
 features:
   - title: Arbre découplé Content / Location

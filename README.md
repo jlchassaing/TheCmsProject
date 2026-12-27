@@ -11,18 +11,24 @@ Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stric
 
 ---
 
-## Démarrage rapide en local
+## Deux modes d'installation
 
-### Prérequis
+1. **Utiliser TheCmsProject dans votre propre projet (paquets npm)** → [docs/guide/install-packages.md](./docs/guide/install-packages.md)
+   - Installez séparément `@jlchassaing/cms-backend` et/ou `@jlchassaing/cms-frontend`, puis lancez `pnpm exec cms-setup` pour sélectionner votre base de données PostgreSQL.
+2. **Développer / contribuer sur le monorepo complet** → [docs/guide/installation.md](./docs/guide/installation.md)
+
+### Démarrage rapide contributeurs (Monorepo)
+
+#### Prérequis
 
 - **Node.js >= 22**, **pnpm >= 12.10** et **Docker + Docker Compose**
 
-### 1. Configuration, infrastructure Docker et base de données
+#### 1. Configuration (assistant BDD), infrastructure Docker et base de données
 
 ```bash
-cp .env.example .env
 pnpm install
-pnpm dev:infra   # Démarre PostgreSQL 16, Redis 7 et RustFS (stockage S3 local) sur 127.0.0.1
+pnpm setup:install # Assistant interactif : sélection BDD (Docker / local / managée TLS) + secrets .env
+pnpm dev:infra     # Démarre PostgreSQL 16, Redis 7 et RustFS (stockage S3 local) sur 127.0.0.1
 
 # Charger .env puis exécuter les migrations SQL et le seed idempotent (racine /1/, Sites, Médias, Super Admin)
 set -a && source .env && set +a
@@ -79,7 +85,8 @@ La documentation complète (VitePress) est prête pour un déploiement **100 % g
 
 | Guide                                                                          | Contenu                                                                                                                            |
 | :----------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
-| [Installation & Prérequis](./docs/guide/installation.md)                       | Prérequis, `.env`, Docker Compose (PostgreSQL/Redis/RustFS), migrations, seed et lancement des 3 apps.                             |
+| [Installation via paquets npm](./docs/guide/install-packages.md)               | Installer `@jlchassaing/cms-backend` / `@jlchassaing/cms-frontend` dans un projet externe + assistant BDD `cms-setup`.             |
+| [Installation & Démarrage Dev (Monorepo)](./docs/guide/installation.md)        | Cloner le monorepo, assistant `pnpm setup:install`, Docker Compose, migrations, seed et lancement des 3 apps.                      |
 | [Prise en main rapide (10 min)](./docs/guide/getting-started.md)               | Parcours guidé : site public, connexion Admin, création/publication d'un article, changement de Design, 2FA.                       |
 | [Guide Back-office Admin](./docs/guide/user-guide.md)                          | Arbre Content/Location, Conteneurs/Feuilles, Versioning/Workflow/i18n/301, Médiathèque, Sites/Designs, RGAA AA & Dark Mode.        |
 | [Droits, Groupes & Utilisateur Anonyme](./docs/guide/permissions-and-users.md) | Modules/fonctions RBAC+ABAC, héritage par groupes sous `/1/2/` et accès public sans session (`site:login`).                        |

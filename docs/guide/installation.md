@@ -1,6 +1,9 @@
-# Installation & Prérequis
+# Installation & Démarrage — Développeurs (Monorepo)
 
-Ce guide détaille l'installation complète de **TheCmsProject** en environnement local (développement ou démonstration) ainsi que la configuration initiale des services d'infrastructure.
+Ce guide détaille l'installation complète du **monorepo TheCmsProject** pour les **développeurs et contributeurs** souhaitant travailler sur le code source (API Core, Back-office Admin, Front Next.js, packages et plugins).
+
+> **Vous souhaitez installer TheCmsProject dans votre propre projet via npm (sans cloner le monorepo) ?**
+> Suivez le guide dédié : **[Installation à partir des paquets npm](./install-packages.md)**.
 
 ---
 
@@ -25,13 +28,23 @@ pnpm install
 
 Le monorepo regroupe **16 workspaces** (`apps/api`, `apps/admin`, `apps/web`, `packages/*`, `plugins/*`).
 
-> **Installation dans un projet externe (sans cloner le monorepo)** : vous pouvez installer séparément `@jlchassaing/cms-backend` et/ou `@jlchassaing/cms-frontend` depuis GitHub Packages ou depuis les `.tgz` de la release. Consultez le guide [Personnalisation & Paquets npm](./customization.md).
-
 ---
 
-## 3. Configurer les variables d'environnement (`.env`)
+## 3. Configurer l'environnement et la base de données (`.env`)
 
-Copiez le modèle fourni à la racine :
+### Méthode recommandée : assistant interactif `pnpm setup:install`
+
+L'assistant vous permet de **sélectionner votre base de données PostgreSQL** (Docker Compose local, PostgreSQL système déjà installé, ou PostgreSQL distant/managé avec TLS) et génère automatiquement des secrets cryptographiques 256 bits (`chmod 600`) :
+
+```bash
+pnpm setup:install
+```
+
+_(Mode non-interactif disponible : `pnpm setup:install -- --mode=monorepo --db=docker --storage=s3 --force`.)_
+
+### Méthode manuelle (`.env.example`)
+
+Vous pouvez également copier le modèle fourni à la racine :
 
 ```bash
 cp .env.example .env
