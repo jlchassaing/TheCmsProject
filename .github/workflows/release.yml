@@ -67,7 +67,7 @@ jobs:
           pnpm pkg:build
           pnpm pkg:pack
           mkdir -p release-assets
-          mv packages/cms-backend/*.tgz packages/cms-frontend/*.tgz release-assets/
+          mv ./*.tgz release-assets/
           (cd release-assets && sha256sum *.tgz > SHA256SUMS.txt)
           ls -lh release-assets/
           cat release-assets/SHA256SUMS.txt
