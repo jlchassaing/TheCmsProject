@@ -269,7 +269,7 @@ describe('SECURITY & UNIT — M4 Multi-sites Delivery, Designs, Plugins & Anti-S
         verifyWebhookSignature({
           rawBody: callInit.body,
           timestamp: ts,
-          signature: `${sig.slice(0, -1)}0`,
+          signature: `${sig.slice(0, -1)}${sig.endsWith('0') ? '1' : '0'}`,
           signingSecret: SECRET,
         }),
       ).toBe(false);
