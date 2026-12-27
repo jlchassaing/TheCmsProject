@@ -60,7 +60,7 @@ export {
 export type * from './types';
 
 /**
- * Exécute les migrations SQL embarquées dans `@thecmsproject/backend` sur le pool PostgreSQL cible.
+ * Exécute les migrations SQL embarquées dans `@jlchassaing/cms-backend` sur le pool PostgreSQL cible.
  */
 export async function runCmsMigrations(
   pool: Pool,

@@ -1,28 +1,36 @@
-# `@thecmsproject/frontend`
+# `@jlchassaing/cms-frontend`
 
-Package **frontend autonome (`v1.0.0`)** de **TheCmsProject** — aucune dépendance backend (`fastify`, `pg`, `sharp`, `argon2`, etc.).
+Package **frontend autonome (`v1.0.0`)** de **TheCmsProject** — aucune dépendance backend (`fastify`, `pg`, `sharp`, `argon2`, etc.), publié sur **GitHub Packages**.
 
 Voir également le guide complet : [`docs/guide/customization.md`](../../docs/guide/customization.md).
 
 ## Installation
 
+Configurez le registre GitHub Packages dans `.npmrc` :
+
+```ini
+@jlchassaing:registry=https://npm.pkg.github.com
+```
+
+Puis installez le paquet :
+
 ```bash
-pnpm add @thecmsproject/frontend
+pnpm add @jlchassaing/cms-frontend
 ```
 
 ## Points d'entrée
 
-| Import                           | Contenu                                                                                                                                   |
-| :------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| `@thecmsproject/frontend`        | Client Delivery/BFF + moteur de thèmes hiérarchiques React + types                                                                        |
-| `@thecmsproject/frontend/client` | `createDeliveryClient`, `createWebBff` (pur TypeScript, sans React)                                                                       |
-| `@thecmsproject/frontend/themes` | `ThemeRegistry`, `ThemeProvider`, `ContentRenderer`, `SlotRenderer`, `FieldRenderer`, `coreDefaultTheme`, `coreAdminTheme`, `defineTheme` |
-| `@thecmsproject/frontend/types`  | Types TypeScript partagés (`ContentDto`, `LocationDto`, `DeliveryNavigationResponseDto`, …)                                               |
+| Import                             | Contenu                                                                                                                                   |
+| :--------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `@jlchassaing/cms-frontend`        | Client Delivery/BFF + moteur de thèmes hiérarchiques React + types                                                                        |
+| `@jlchassaing/cms-frontend/client` | `createDeliveryClient`, `createWebBff` (pur TypeScript, sans React)                                                                       |
+| `@jlchassaing/cms-frontend/themes` | `ThemeRegistry`, `ThemeProvider`, `ContentRenderer`, `SlotRenderer`, `FieldRenderer`, `coreDefaultTheme`, `coreAdminTheme`, `defineTheme` |
+| `@jlchassaing/cms-frontend/types`  | Types TypeScript partagés (`ContentDto`, `LocationDto`, `DeliveryNavigationResponseDto`, …)                                               |
 
 ## Exemple : consommer le CMS via le Web BFF
 
 ```ts
-import { createWebBff } from '@thecmsproject/frontend/client';
+import { createWebBff } from '@jlchassaing/cms-frontend/client';
 
 const bff = createWebBff({
   baseUrl: process.env.CMS_API_URL ?? 'http://127.0.0.1:4000',
@@ -40,7 +48,7 @@ import {
   coreDefaultTheme,
   defineTheme,
   ThemeRegistry,
-} from '@thecmsproject/frontend/themes';
+} from '@jlchassaing/cms-frontend/themes';
 
 const myTheme = defineTheme({
   id: 'acme.brand',

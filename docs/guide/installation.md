@@ -25,7 +25,7 @@ pnpm install
 
 Le monorepo regroupe **16 workspaces** (`apps/api`, `apps/admin`, `apps/web`, `packages/*`, `plugins/*`).
 
-> **Installation dans un projet externe (sans cloner le monorepo)** : vous pouvez installer séparément `@thecmsproject/backend` et/ou `@thecmsproject/frontend` en tant que paquets npm. Consultez le guide [Personnalisation & Paquets npm](./customization.md).
+> **Installation dans un projet externe (sans cloner le monorepo)** : vous pouvez installer séparément `@jlchassaing/cms-backend` et/ou `@jlchassaing/cms-frontend` depuis GitHub Packages ou depuis les `.tgz` de la release. Consultez le guide [Personnalisation & Paquets npm](./customization.md).
 
 ---
 

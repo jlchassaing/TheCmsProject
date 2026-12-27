@@ -1,10 +1,11 @@
 {
-  "name": "@thecmsproject/frontend",
+  "name": "@jlchassaing/cms-frontend",
   "version": "1.0.0",
   "description": "Frontend SDK autonome de TheCmsProject — client Delivery/BFF (pages, chemin de fer, preview, médias) et moteur de thèmes hiérarchiques React.",
   "license": "MIT",
   "type": "module",
   "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
     "access": "public"
   },
   "repository": {

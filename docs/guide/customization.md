@@ -2,42 +2,51 @@
 
 **TheCmsProject** est distribué sous forme de **deux paquets npm indépendants** afin que vous puissiez installer séparément le backend et le frontend dans votre propre projet, puis personnaliser librement le design, les types de champs, les plugins et les routes BFF.
 
-| Paquet npm                | Rôle                                                                                                    | Dépendances isolées              |
-| :------------------------ | :------------------------------------------------------------------------------------------------------ | :------------------------------- |
-| `@thecmsproject/backend`  | Serveur Fastify 5, migrations PostgreSQL embarquées, Admin/Delivery API, Plugin SDK, 20 `FieldTypes`    | Aucune dépendance React/frontend |
-| `@thecmsproject/frontend` | Client HTTP Delivery/BFF (`createDeliveryClient`, `createWebBff`) et moteur de thèmes hiérarchiques SSR | Aucune dépendance Fastify/PG/S3  |
+| Paquet npm                  | Rôle                                                                                                    | Dépendances isolées              |
+| :-------------------------- | :------------------------------------------------------------------------------------------------------ | :------------------------------- |
+| `@jlchassaing/cms-backend`  | Serveur Fastify 5, migrations PostgreSQL embarquées, Admin/Delivery API, Plugin SDK, 20 `FieldTypes`    | Aucune dépendance React/frontend |
+| `@jlchassaing/cms-frontend` | Client HTTP Delivery/BFF (`createDeliveryClient`, `createWebBff`) et moteur de thèmes hiérarchiques SSR | Aucune dépendance Fastify/PG/S3  |
 
 ---
 
 ## 1. Installer les paquets npm dans votre projet
 
-### Depuis npm (ou un registre privé)
+### Depuis GitHub Packages (registre officiel du projet)
+
+Ajoutez un fichier `.npmrc` à la racine de votre projet :
+
+```ini
+@jlchassaing:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```
+
+Puis installez séparément le backend et/ou le frontend :
 
 ```bash
 # Backend seul (API + SDK plugins)
-pnpm add @thecmsproject/backend
+pnpm add @jlchassaing/cms-backend
 
 # Frontend seul (Client BFF + moteur de thèmes React)
-pnpm add @thecmsproject/frontend react react-dom
+pnpm add @jlchassaing/cms-frontend react react-dom
 ```
 
-### Depuis les archives `.tgz` de la release locale / GitHub Release
+### Depuis les archives `.tgz` de la GitHub Release
 
-Pour générer localement les deux paquets depuis le monorepo :
+Les archives `.tgz` + `SHA256SUMS.txt` sont publiées automatiquement sur chaque GitHub Release (`v*.*.*`). Pour les générer localement depuis le monorepo :
 
 ```bash
 pnpm pkg:build
 pnpm pkg:pack
 # Génère :
-# - packages/cms-backend/thecmsproject-backend-1.0.0.tgz
-# - packages/cms-frontend/thecmsproject-frontend-1.0.0.tgz
+# - jlchassaing-cms-backend-1.0.0.tgz
+# - jlchassaing-cms-frontend-1.0.0.tgz
 ```
 
 Puis installez-les dans votre projet externe :
 
 ```bash
-pnpm add ./vendor/thecmsproject-frontend-1.0.0.tgz react react-dom
-pnpm add ./vendor/thecmsproject-backend-1.0.0.tgz
+pnpm add ./vendor/jlchassaing-cms-frontend-1.0.0.tgz react react-dom
+pnpm add ./vendor/jlchassaing-cms-backend-1.0.0.tgz
 ```
 
 ---
@@ -70,7 +79,7 @@ import {
   ThemeProvider,
   ThemeRegistry,
   type ContentTemplateProps,
-} from '@thecmsproject/frontend/themes';
+} from '@jlchassaing/cms-frontend/themes';
 
 function EditorialFullView({
   contentType,
@@ -132,10 +141,10 @@ export function createDemoThemeRegistry(): ThemeRegistry {
 
 ## 3. Consommer le CMS côté front via le Web BFF
 
-Le module `@thecmsproject/frontend/client` (pur TypeScript, sans React) agrège en un appel la résolution de page (ou preview signée) et l'arborescence de navigation :
+Le module `@jlchassaing/cms-frontend/client` (pur TypeScript, sans React) agrège en un appel la résolution de page (ou preview signée) et l'arborescence de navigation :
 
 ```ts
-import { createWebBff } from '@thecmsproject/frontend/client';
+import { createWebBff } from '@jlchassaing/cms-frontend/client';
 
 const bff = createWebBff({
   baseUrl: process.env.CMS_API_URL ?? 'http://127.0.0.1:4000',
@@ -157,13 +166,13 @@ if (vm?.kind === 'redirect') {
 
 ---
 
-## 4. Étendre le backend (`@thecmsproject/backend`)
+## 4. Étendre le backend (`@jlchassaing/cms-backend`)
 
 Vous pouvez ajouter des `FieldTypes`, des hooks métier et des routes Fastify sans forker le dépôt :
 
 ```ts
 import { z } from 'zod';
-import { createCmsServer, definePlugin } from '@thecmsproject/backend';
+import { createCmsServer, definePlugin } from '@jlchassaing/cms-backend';
 
 const readingBadgePlugin = definePlugin({
   manifest: {

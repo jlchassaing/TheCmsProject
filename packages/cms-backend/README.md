@@ -1,26 +1,34 @@
-# `@thecmsproject/backend`
+# `@jlchassaing/cms-backend`
 
-Package **backend autonome** de **TheCmsProject** (aucune dépendance React/frontend).
+Package **backend autonome (`v1.0.0`)** de **TheCmsProject** (aucune dépendance React/frontend), publié sur **GitHub Packages**.
 
 ## Installation
 
+Configurez le registre GitHub Packages dans `.npmrc` :
+
+```ini
+@jlchassaing:registry=https://npm.pkg.github.com
+```
+
+Puis installez le paquet :
+
 ```bash
-pnpm add @thecmsproject/backend
+pnpm add @jlchassaing/cms-backend
 ```
 
 ## Points d'entrée
 
-| Import                         | Contenu                                                                                                                                               |
-| :----------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@thecmsproject/backend`       | `createCmsServer`, `buildApp`, `loadApiEnv`, `createDatabase`, `runCmsMigrations`, `definePlugin`, `PluginManager`, erreurs domaine                   |
-| `@thecmsproject/backend/sdk`   | `PluginManager`, `definePlugin`, `FieldTypeRegistry`, `RichTextExtensionRegistry`, `validateAndSanitizeRichTextHtml`, validateurs & plugins officiels |
-| `@thecmsproject/backend/types` | Types TypeScript partagés (`ContentDto`, `LocationDto`, `DeliveryNavigationResponseDto`, …)                                                           |
+| Import                           | Contenu                                                                                                                                               |
+| :------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@jlchassaing/cms-backend`       | `createCmsServer`, `buildApp`, `loadApiEnv`, `createDatabase`, `runCmsMigrations`, `definePlugin`, `PluginManager`, erreurs domaine                   |
+| `@jlchassaing/cms-backend/sdk`   | `PluginManager`, `definePlugin`, `FieldTypeRegistry`, `RichTextExtensionRegistry`, `validateAndSanitizeRichTextHtml`, validateurs & plugins officiels |
+| `@jlchassaing/cms-backend/types` | Types TypeScript partagés (`ContentDto`, `LocationDto`, `DeliveryNavigationResponseDto`, …)                                                           |
 
 ## Exemple d'extension serveur
 
 ```ts
 import { z } from 'zod';
-import { createCmsServer, definePlugin } from '@thecmsproject/backend';
+import { createCmsServer, definePlugin } from '@jlchassaing/cms-backend';
 
 const ratingPlugin = definePlugin({
   manifest: {

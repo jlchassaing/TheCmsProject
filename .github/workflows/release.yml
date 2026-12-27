@@ -17,6 +17,7 @@ concurrency:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   build-and-pack:
@@ -40,6 +41,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@jlchassaing'
 
       - name: Install dependencies (strict lockfile)
         run: pnpm install --frozen-lockfile
@@ -62,7 +65,7 @@ jobs:
           pnpm test:coverage
           pnpm test:security
 
-      - name: Build and pack @thecmsproject/backend & @thecmsproject/frontend
+      - name: Build and pack @jlchassaing/cms-backend & @jlchassaing/cms-frontend
         run: |
           pnpm pkg:build
           pnpm pkg:pack
@@ -71,6 +74,19 @@ jobs:
           (cd release-assets && sha256sum *.tgz > SHA256SUMS.txt)
           ls -lh release-assets/
           cat release-assets/SHA256SUMS.txt
+
+      - name: Publish packages to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          EXPECTED_VERSION="${RELEASE_TAG#v}"
+          for pkg in "@jlchassaing/cms-backend" "@jlchassaing/cms-frontend"; do
+            if npm view "${pkg}@${EXPECTED_VERSION}" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
+              echo "${pkg}@${EXPECTED_VERSION} already published on GitHub Packages — skipping."
+            else
+              pnpm --filter "$pkg" publish --no-git-checks
+            fi
+          done
 
       - name: Upload tarballs as workflow artifact
         uses: actions/upload-artifact@v7
