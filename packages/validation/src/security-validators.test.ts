@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   designPayloadSchema,
   designTokenOverridesSchema,
+  isSafeDesignTokenValue,
   isSafePublicUrl,
+  isSafeWebhookUrl,
   locationPathStringSchema,
 } from './security-validators.ts';
 
@@ -79,6 +81,45 @@ describe('SECURITY — @cms/validation security validators', () => {
       expect(locationPathStringSchema.safeParse('/1/4/23/').success).toBe(true);
       expect(locationPathStringSchema.safeParse('/1/../etc/').success).toBe(false);
       expect(locationPathStringSchema.safeParse("'/1/' OR 1=1--").success).toBe(false);
+    });
+  });
+
+  describe('isSafeWebhookUrl & isSafeDesignTokenValue (anti-SSRF & CSS)', () => {
+    it('blocks IPv4/IPv6 loopback, RFC1918, CGNAT, and metadata addresses in webhook URLs', () => {
+      const blockedUrls = [
+        'https://127.0.0.1/hook',
+        'https://10.0.0.1/hook',
+        'https://172.16.5.1/hook',
+        'https://192.168.1.10/hook',
+        'https://169.254.169.254/latest/meta-data',
+        'https://100.64.0.1/hook',
+        'https://0.0.0.0/hook',
+        'https://[::1]/hook',
+        'https://[fc00::1]/hook',
+        'https://[fe80::1]/hook',
+      ];
+      for (const u of blockedUrls) {
+        expect(isSafeWebhookUrl(u)).toBe(false);
+      }
+      expect(isSafeWebhookUrl('https://8.8.8.8/hook')).toBe(true);
+    });
+
+    it('accepts public HTTPS URLs and blocks HTTP (by default), credentials, localhost, and private hosts', () => {
+      expect(isSafeWebhookUrl('https://front.example.com/api/revalidate')).toBe(true);
+      expect(isSafeWebhookUrl('http://front.example.com/api/revalidate', false)).toBe(false);
+      expect(isSafeWebhookUrl('http://front.example.com/api/revalidate', true)).toBe(true);
+      expect(isSafeWebhookUrl('https://user:pass@front.example.com/hook')).toBe(false);
+      expect(isSafeWebhookUrl('https://localhost/hook')).toBe(false);
+      expect(isSafeWebhookUrl('https://service.local/hook')).toBe(false);
+      expect(isSafeWebhookUrl('https://metadata.google.internal/hook')).toBe(false);
+      expect(isSafeWebhookUrl('not-a-url')).toBe(false);
+    });
+
+    it('validates font and spacing Design Token values and rejects overly long values', () => {
+      expect(isSafeDesignTokenValue('font-mono', 'ui-monospace, monospace')).toBe(true);
+      expect(isSafeDesignTokenValue('spacing-unit', '1.25rem')).toBe(true);
+      expect(isSafeDesignTokenValue('radius-lg', '12px')).toBe(true);
+      expect(isSafeDesignTokenValue('color-primary', 'x'.repeat(250))).toBe(false);
     });
   });
 });

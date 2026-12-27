@@ -127,4 +127,32 @@ describe('SECURITY — @cms/api bootstrap, headers, isolation & error handling',
 
     await app.close();
   });
+
+  it('mounts developer extensions via extendAdminApp & extendDeliveryApp while keeping security guards', async () => {
+    const env: ApiEnv = loadApiEnv(VALID_TEST_ENV);
+    const app = await buildApp(env, {
+      disableLogging: true,
+      extendAdminApp(adminApp) {
+        adminApp.get('/custom-extension', async () => ({ extended: 'admin' }));
+      },
+      extendDeliveryApp(deliveryApp) {
+        deliveryApp.get('/custom-feed', async () => ({ extended: 'delivery' }));
+      },
+    });
+
+    const adminRes = await app.inject({ method: 'GET', url: '/api/v1/admin/custom-extension' });
+    expect(adminRes.statusCode).toBe(200);
+    expect(adminRes.headers['cache-control']).toBe('no-store');
+    expect(adminRes.json()).toEqual({ extended: 'admin' });
+
+    const deliveryGet = await app.inject({ method: 'GET', url: '/api/v1/delivery/custom-feed' });
+    expect(deliveryGet.statusCode).toBe(200);
+    expect(deliveryGet.json()).toEqual({ extended: 'delivery' });
+
+    // SECURITY : les extensions Delivery restent strictement en lecture seule (405 sur POST)
+    const deliveryPost = await app.inject({ method: 'POST', url: '/api/v1/delivery/custom-feed' });
+    expect(deliveryPost.statusCode).toBe(405);
+
+    await app.close();
+  });
 });

@@ -2,16 +2,19 @@ name: CI & Security Checks
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
-    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   quality-and-security:
-    name: Lint, Typecheck, Tests & Security Audit
+    name: Format, Lint, Typecheck, Tests & Coverage
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -41,11 +44,22 @@ jobs:
       - name: TypeScript strict check
         run: pnpm typecheck
 
-      - name: Run unit & security tests
-        run: pnpm test
+      - name: Run unit & security tests with V8 coverage thresholds
+        run: pnpm test:coverage
 
       - name: Run dedicated OWASP ASVS security suite
         run: pnpm test:security
 
+      - name: Upload coverage report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-coverage
+          path: coverage/
+          retention-days: 14
+
       - name: Build all workspaces
         run: pnpm build
+
+      - name: Build publishable backend & frontend packages
+        run: pnpm pkg:build

@@ -8,11 +8,14 @@ import {
   webhookRevalidatorPlugin,
 } from '@cms/plugin-webhook-revalidator';
 import { designTokenOverridesSchema, isSafeWebhookUrl } from '@cms/validation';
-import { UnauthorizedError } from '../errors/domain-errors';
+import { ForbiddenError, UnauthorizedError } from '../errors/domain-errors';
+import { orFallbackOnForbidden } from '../routes/admin.routes';
 import {
+  buildNavigationTree,
   isWithinSiteSubtree,
   signPreviewToken,
   verifyPreviewToken,
+  type FlatNavigationNodeInput,
 } from './delivery/delivery.service';
 import { normalizeThemeChain } from './sites/site-design.service';
 
@@ -49,6 +52,107 @@ describe('SECURITY & UNIT — M4 Multi-sites Delivery, Designs, Plugins & Anti-S
 
       // Jeton expiré
       expect(() => verifyPreviewToken(token, SECRET, verified.exp + 10)).toThrow(UnauthorizedError);
+    });
+
+    it('builds hierarchical navigation tree and ordered routes while pruning orphan descendants', () => {
+      const nodes: FlatNavigationNodeInput[] = [
+        {
+          id: 4n,
+          parentId: 1n,
+          publicId: 'root-uuid',
+          name: 'Accueil',
+          contentTypeIdentifier: 'site_root',
+          isContainer: true,
+          depth: 1,
+          priority: 0,
+          url: '/',
+          alternateUrls: { 'fr-FR': '/', 'en-US': '/' },
+        },
+        {
+          id: 10n,
+          parentId: 4n,
+          publicId: 'guide-uuid',
+          name: 'Guides',
+          contentTypeIdentifier: 'folder',
+          isContainer: true,
+          depth: 2,
+          priority: 20,
+          url: '/guides',
+          alternateUrls: { 'fr-FR': '/guides' },
+        },
+        {
+          id: 11n,
+          parentId: 4n,
+          publicId: 'arch-uuid',
+          name: 'Architecture',
+          contentTypeIdentifier: 'article',
+          isContainer: false,
+          depth: 2,
+          priority: 10,
+          url: '/architecture',
+          alternateUrls: { 'fr-FR': '/architecture' },
+        },
+        {
+          id: 12n,
+          parentId: 10n,
+          publicId: 'child-uuid',
+          name: 'Démarrage',
+          contentTypeIdentifier: 'article',
+          isContainer: false,
+          depth: 3,
+          priority: 5,
+          url: '/guides/demarrage',
+          alternateUrls: { 'fr-FR': '/guides/demarrage' },
+        },
+        // Orphelin dont le parent (99n) a été filtré (brouillon, masqué ou interdit par le PDP)
+        {
+          id: 100n,
+          parentId: 99n,
+          publicId: 'orphan-uuid',
+          name: 'Secret',
+          contentTypeIdentifier: 'article',
+          isContainer: false,
+          depth: 3,
+          priority: 1,
+          url: '/secret',
+          alternateUrls: { 'fr-FR': '/secret' },
+        },
+      ];
+
+      const full = buildNavigationTree(nodes, 4n);
+      expect(full.tree?.publicId).toBe('root-uuid');
+      // Respecte l'ordre de priorité (Architecture priority 10 avant Guides priority 20)
+      expect(full.tree?.children.map((c) => c.url)).toEqual(['/architecture', '/guides']);
+      expect(full.tree?.children[1]?.children.map((c) => c.url)).toEqual(['/guides/demarrage']);
+      // Liste plate en pré-ordre, sans jamais exposer le nœud orphelin
+      expect(full.routes.map((r) => r.url)).toEqual([
+        '/',
+        '/architecture',
+        '/guides',
+        '/guides/demarrage',
+      ]);
+
+      // Limite de profondeur maxDepth = 1
+      const shallow = buildNavigationTree(nodes, 4n, 1);
+      expect(shallow.routes.map((r) => r.url)).toEqual(['/', '/architecture', '/guides']);
+      expect(shallow.tree?.children[1]?.children).toEqual([]);
+
+      // Racine absente -> arbre null et 0 route
+      expect(buildNavigationTree(nodes, 999n)).toEqual({ tree: null, routes: [] });
+    });
+
+    it('Admin BFF degrades only on ForbiddenError and rethrows auth/system errors', async () => {
+      await expect(
+        orFallbackOnForbidden(async () => {
+          throw new ForbiddenError('Accès refusé.');
+        }, []),
+      ).resolves.toEqual([]);
+
+      await expect(
+        orFallbackOnForbidden(async () => {
+          throw new UnauthorizedError('Jeton expiré.');
+        }, []),
+      ).rejects.toThrow(UnauthorizedError);
     });
   });
 
