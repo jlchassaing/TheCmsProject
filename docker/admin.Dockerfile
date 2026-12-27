@@ -13,7 +13,7 @@ ARG VITE_API_BASE_URL=http://127.0.0.1:4000
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN pnpm --filter @cms/admin build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runner
 COPY docker/admin.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/apps/admin/dist /usr/share/nginx/html
 EXPOSE 8080
