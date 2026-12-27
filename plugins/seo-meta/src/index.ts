@@ -11,10 +11,21 @@ export interface SeoMetaTagsValue {
 }
 
 /**
- * Retire toute balise HTML ou caractère de contrôle d'une métadonnée SEO en texte pur.
+ * Retire toute balise HTML d'une métadonnée SEO en texte pur (scan linéaire O(n), sans regex ReDoS).
  */
 function stripHtmlTags(raw: string): string {
-  return raw.replace(/<[^>]*>/g, '').trim();
+  let out = '';
+  let depth = 0;
+  for (const ch of raw) {
+    if (ch === '<') {
+      depth += 1;
+    } else if (ch === '>') {
+      if (depth > 0) depth -= 1;
+    } else if (depth === 0) {
+      out += ch;
+    }
+  }
+  return out.trim();
 }
 
 /**

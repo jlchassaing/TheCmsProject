@@ -504,10 +504,20 @@ export function resolveNameSchemaPreview(
         const val = fields[ident];
         let text = '';
         if (typeof val === 'string') {
-          text = val
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
+          let out = '';
+          let depth = 0;
+          for (const ch of val) {
+            if (ch === '<') {
+              depth += 1;
+              out += ' ';
+            } else if (ch === '>') {
+              if (depth > 0) depth -= 1;
+              out += ' ';
+            } else if (depth === 0) {
+              out += ch;
+            }
+          }
+          text = out.replace(/\s+/g, ' ').trim();
         } else if (typeof val === 'number' || typeof val === 'boolean') {
           text = String(val);
         } else if (val && typeof val === 'object') {

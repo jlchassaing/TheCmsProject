@@ -4,10 +4,10 @@
   "private": true,
   "description": "CMS Headless modulaire en TypeScript, orienté sécurité, basé sur un arbre de Locations/Contents",
   "license": "MIT",
-  "packageManager": "pnpm@12.3.4",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=22.0.0",
-    "pnpm": ">=10.0.0"
+    "pnpm": ">=12.10.0"
   },
   "scripts": {
     "dev:infra": "docker compose up -d postgres redis rustfs",
