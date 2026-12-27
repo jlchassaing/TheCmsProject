@@ -73,8 +73,8 @@ export const seoMetaPlugin: CmsPlugin = {
   manifest: {
     id: 'core.seo-meta',
     name: 'SEO Meta Tags',
-    version: '0.1.0',
-    cmsVersionRange: '>=0.1.0 <1.0.0',
+    version: '1.0.0',
+    cmsVersionRange: '>=0.1.0 <2.0.0',
     capabilities: ['field-type:register', 'hook:content:beforePublish'],
   },
   setup(ctx) {

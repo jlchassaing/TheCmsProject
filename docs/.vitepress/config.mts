@@ -30,6 +30,7 @@ export default defineConfig({
       { text: 'Prise en main', link: '/guide/getting-started' },
       { text: 'Guide Back-office', link: '/guide/user-guide' },
       { text: 'Développeurs', link: '/guide/developer-guide' },
+      { text: 'Personnalisation', link: '/guide/customization' },
       { text: 'Architecture', link: '/02-architecture' },
     ],
     sidebar: [
@@ -51,6 +52,7 @@ export default defineConfig({
       {
         text: 'Guide Développeur',
         items: [
+          { text: 'Personnalisation & Paquets npm', link: '/guide/customization' },
           { text: 'Plugins, FieldTypes, Thèmes & API', link: '/guide/developer-guide' },
           { text: '20 FieldTypes & CKEditor 5', link: '/09-field-types-and-richtext' },
           { text: 'Moteur de Designs & Thèmes', link: '/08-design-and-themes' },

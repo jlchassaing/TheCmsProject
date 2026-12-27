@@ -27,7 +27,7 @@ const ratingPlugin = definePlugin({
     id: 'acme.rating',
     name: 'Acme Rating Field',
     version: '1.0.0',
-    cmsVersionRange: '>=0.1.0',
+    cmsVersionRange: '>=1.0.0 <2.0.0',
     capabilities: ['field-type:register'],
   },
   setup(ctx) {
