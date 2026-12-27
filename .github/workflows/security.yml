@@ -18,7 +18,8 @@ permissions:
 jobs:
   dependency-review:
     name: Dependency Review (CVE & Licenses)
-    if: github.event_name == 'pull_request'
+    # Dependency Review requires a public repository or GitHub Advanced Security on private repos.
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

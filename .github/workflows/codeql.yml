@@ -19,6 +19,8 @@ permissions:
 jobs:
   analyze:
     name: Analyze (javascript-typescript)
+    # CodeQL requires a public repository or GitHub Advanced Security (GHAS) on private repos.
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
