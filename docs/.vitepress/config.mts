@@ -26,18 +26,24 @@ export default defineConfig({
       },
     },
     nav: [
-      { text: 'Installation', link: '/guide/installation' },
-      { text: 'Prise en main', link: '/guide/getting-started' },
-      { text: 'Guide Back-office', link: '/guide/user-guide' },
-      { text: 'Développeurs', link: '/guide/developer-guide' },
+      { text: 'Installer (npm)', link: '/guide/install-packages' },
+      { text: 'Démarrage Dev', link: '/guide/installation' },
+      { text: 'Back-office', link: '/guide/user-guide' },
       { text: 'Personnalisation', link: '/guide/customization' },
       { text: 'Architecture', link: '/02-architecture' },
     ],
     sidebar: [
       {
-        text: 'Démarrage & Installation',
+        text: 'Utiliser dans un projet (npm)',
         items: [
-          { text: 'Installation & Prérequis', link: '/guide/installation' },
+          { text: 'Installation via paquets npm', link: '/guide/install-packages' },
+          { text: 'Personnalisation (Thèmes & Plugins)', link: '/guide/customization' },
+        ],
+      },
+      {
+        text: 'Développeurs & Contributeurs (Monorepo)',
+        items: [
+          { text: 'Installation & Démarrage Dev', link: '/guide/installation' },
           { text: 'Prise en main rapide (10 min)', link: '/guide/getting-started' },
           { text: 'Dépannage & FAQ', link: '/guide/troubleshooting' },
         ],
