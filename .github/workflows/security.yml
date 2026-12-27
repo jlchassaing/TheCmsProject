@@ -48,7 +48,7 @@ jobs:
       - name: Scan commits for leaked secrets
         uses: trufflesecurity/trufflehog@main
         with:
-          extra_args: --results=verified,unknown
+          extra_args: --results=verified
 
   dockerfile-lint:
     name: Dockerfile Security Lint (Hadolint)

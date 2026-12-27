@@ -23,6 +23,17 @@ describe('@cms/plugin-seo-meta', () => {
     expect(schema.safeParse({ metaTitle: 'Ok', canonicalUrl: 'javascript:alert(1)' }).success).toBe(
       false,
     );
+
+    const nested = schema.parse({
+      metaTitle: '<scr<script>ipt>Titre</script>',
+      metaDescription: 'Safe <script src="evil.js"',
+      noIndex: false,
+    });
+    const sanitizedNested = seoMetaTagsFieldType.sanitize(nested, settings);
+    expect(sanitizedNested.metaTitle).toBe('Titre');
+    expect(sanitizedNested.metaTitle).not.toContain('<');
+    expect(sanitizedNested.metaDescription).toBe('Safe');
+    expect(sanitizedNested.metaDescription).not.toContain('<');
   });
 
   it('registers FieldType and cleans SEO fields in content:beforePublish hook', async () => {

@@ -250,5 +250,17 @@ describe('SECURITY & Catalog — @cms/field-types', () => {
       expect(res.errors.meta).toBeDefined();
       expect(res.errors.injectedField).toBeDefined();
     }
+
+    const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"req":"ok"}') as Record<
+      string,
+      unknown
+    >;
+    const protoRes = validateAndSanitizeContentFields(
+      registry,
+      [{ identifier: 'req', fieldType: 'core.text', isRequired: true, settings: {} }],
+      protoPayload,
+    );
+    expect(protoRes.ok).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });

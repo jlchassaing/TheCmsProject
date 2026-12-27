@@ -175,11 +175,22 @@ export function createDefaultFieldTypeRegistry(): FieldTypeRegistry {
           'HTML rejeté : balise, gestionnaire d’événement ou protocole dangereux détecté.',
         ),
     sanitize: (v) => v.trim(),
-    toSearchText: (v) =>
-      v
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim(),
+    toSearchText: (v) => {
+      let out = '';
+      let depth = 0;
+      for (const ch of v) {
+        if (ch === '<') {
+          depth += 1;
+          out += ' ';
+        } else if (ch === '>') {
+          if (depth > 0) depth -= 1;
+          out += ' ';
+        } else if (depth === 0) {
+          out += ch;
+        }
+      }
+      return out.replace(/\s+/g, ' ').trim();
+    },
   });
 
   // 4. core.slug — Segment URL normalisé
@@ -496,55 +507,60 @@ export function validateAndSanitizeContentFields(
 ):
   | { readonly ok: true; readonly data: Record<string, unknown> }
   | { readonly ok: false; readonly errors: Record<string, string[]> } {
-  const errors: Record<string, string[]> = {};
+  const errors = new Map<string, string[]>();
   const knownIdentifiers = new Set(definitions.map((d) => d.identifier));
 
-  // SECURITY : rejeter toute propriété non déclarée sur le ContentType
+  // SECURITY : rejeter toute propriété non déclarée (Map évite toute injection de prototype)
   for (const key of Object.keys(rawFields)) {
     if (!knownIdentifiers.has(key)) {
-      errors[key] = ['Champ inconnu pour ce ContentType.'];
+      errors.set(key, ['Champ inconnu pour ce ContentType.']);
     }
   }
 
-  const sanitized: Record<string, unknown> = {};
+  const sanitized = new Map<string, unknown>();
 
   for (const def of definitions) {
     const fieldType = registry.get(def.fieldType);
     if (!fieldType) {
-      errors[def.identifier] = [`FieldType inconnu : "${def.fieldType}".`];
+      errors.set(def.identifier, [`FieldType inconnu : "${def.fieldType}".`]);
       continue;
     }
 
-    const rawValue = rawFields[def.identifier];
+    const rawValue = Object.prototype.hasOwnProperty.call(rawFields, def.identifier)
+      ? rawFields[def.identifier]
+      : undefined;
     if (rawValue === undefined || rawValue === null) {
       if (def.isRequired) {
-        errors[def.identifier] = ['Ce champ est obligatoire.'];
+        errors.set(def.identifier, ['Ce champ est obligatoire.']);
       }
       continue;
     }
 
     const parsedSettings = fieldType.settingsSchema.safeParse(def.settings);
     if (!parsedSettings.success) {
-      errors[def.identifier] = ['Configuration de champ invalide.'];
+      errors.set(def.identifier, ['Configuration de champ invalide.']);
       continue;
     }
 
     const valueSchema = fieldType.createValueSchema(parsedSettings.data as Record<string, unknown>);
     const parsedValue = valueSchema.safeParse(rawValue);
     if (!parsedValue.success) {
-      errors[def.identifier] = parsedValue.error.issues.map((issue) => issue.message);
+      errors.set(
+        def.identifier,
+        parsedValue.error.issues.map((issue) => issue.message),
+      );
       continue;
     }
 
-    sanitized[def.identifier] = fieldType.sanitize(
-      parsedValue.data,
-      parsedSettings.data as Record<string, unknown>,
+    sanitized.set(
+      def.identifier,
+      fieldType.sanitize(parsedValue.data, parsedSettings.data as Record<string, unknown>),
     );
   }
 
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
+  if (errors.size > 0) {
+    return { ok: false, errors: Object.fromEntries(errors) };
   }
 
-  return { ok: true, data: sanitized };
+  return { ok: true, data: Object.fromEntries(sanitized) };
 }

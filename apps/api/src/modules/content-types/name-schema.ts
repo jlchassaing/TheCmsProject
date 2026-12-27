@@ -1,16 +1,29 @@
 const IDENTIFIER_REGEX = /^[a-z][a-z0-9_]*$/;
 const MAX_CONTENT_NAME_LENGTH = 255;
 
+function stripHtmlToPlainText(raw: string): string {
+  let out = '';
+  let depth = 0;
+  for (const ch of raw) {
+    if (ch === '<') {
+      depth += 1;
+      out += ' ';
+    } else if (ch === '>') {
+      if (depth > 0) depth -= 1;
+      out += ' ';
+    } else if (depth === 0) {
+      out += ch;
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Extrait une représentation textuelle concise d'une valeur de champ pour la construction d'un nom d'objet.
  */
 function extractFieldText(value: unknown): string {
   if (typeof value === 'string') {
-    // Strip linéaire des éventuelles balises HTML (ex. core.rich_text) sans risque ReDoS
-    return value
-      .replace(/<[^>]*>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return stripHtmlToPlainText(value);
   }
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value);
