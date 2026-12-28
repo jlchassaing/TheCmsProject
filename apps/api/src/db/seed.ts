@@ -637,8 +637,7 @@ export async function seedDatabase(db: CmsDatabase, options: SeedOptions): Promi
     .where(isNull(locations.parentId))
     .limit(1);
 
-  let usersRootNode: { id: bigint; contentId: string; pathString: string; depth: number } | null =
-    null;
+  let usersRootNode: { id: bigint; contentId: string; pathString: string; depth: number } | null;
 
   if (!existingRoot) {
     // Nœud 1 (/1/) : Racine / Root (folder, section content)
