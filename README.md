@@ -5,6 +5,24 @@
 [![Security & Supply-Chain Checks](https://github.com/jlchassaing/TheCmsProject/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/jlchassaing/TheCmsProject/actions/workflows/security.yml)
 [![Validate Documentation Build](https://github.com/jlchassaing/TheCmsProject/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/jlchassaing/TheCmsProject/actions/workflows/docs.yml)
 
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![pnpm](https://img.shields.io/badge/pnpm-12.31.0-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Fastify](https://img.shields.io/badge/Fastify-5.12.10-000000?logo=fastify&logoColor=white)](https://fastify.dev/)
+[![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-0.45.4-C5F74F?logo=drizzle&logoColor=black)](https://orm.drizzle.team/)
+[![Zod](https://img.shields.io/badge/Zod-4.6.7-3E67B1?logo=zod&logoColor=white)](https://zod.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![React](https://img.shields.io/badge/React-19.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5.3-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![Vite](https://img.shields.io/badge/Vite-8.4.6-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![CKEditor 5](https://img.shields.io/badge/CKEditor_5-49.3.2-0287D0)](https://ckeditor.com/)
+[![Vitest](https://img.shields.io/badge/Vitest-5.1.2-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![ESLint](https://img.shields.io/badge/ESLint-9.39.5-4B32C3?logo=eslint&logoColor=white)](https://eslint.org/)
+[![Prettier](https://img.shields.io/badge/Prettier-3.10.3-F7B93E?logo=prettier&logoColor=black)](https://prettier.io/)
+[![VitePress](https://img.shields.io/badge/VitePress-1.6.4-5C73E7?logo=vitepress&logoColor=white)](https://vitepress.dev/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+
 Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stricte Front / Back**, la **sécurité en priorité (Security by Design)**, et un modèle de données en **arbre de nœuds découplé (`Content` / `Location`)**.
 
 > **Statut du projet** : **v1.0 complète (Jalons M0 à M5 terminés et validés)** — Monorepo strict, PostgreSQL/Drizzle + topologie canonique 1/2/3/4, Auth Argon2id/2FA + utilisateur `Anonyme` sans session (`site:login`), RBAC/ABAC par sous-arbre & groupes, Audit append-only, 20 `FieldTypes` + CKEditor 5 + `parse5`, Moteur hiérarchique de Thèmes (`@cms/theme-engine`, `core.default`, `core.admin`, `acme.corporate`), Versioning/Diff/i18n/301, Médiathèque sécurisée (`sharp` + RustFS/S3/Local), Workflow éditorial, Multi-sites & Public Delivery API, Plugin SDK (`seo-meta`, `webhook-revalidator` HMAC/anti-SSRF), Front public Next.js (`[[...slug]]` SSR/ISR/Preview), suite de tests **OWASP ASVS**, benchmark **50 000 nœuds (< 0,1 ms)** et guide de déploiement production ([docs/10-deployment-hardening.md](docs/10-deployment-hardening.md)).
