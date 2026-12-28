@@ -89,7 +89,10 @@ describe('SECURITY & Setup — cms-setup installation wizard', () => {
       const firstEnv = readFileAndMode(envPath);
       expect(firstEnv.mode).toBe(0o600);
       expect(firstEnv.content).toContain('DATABASE_URL=postgresql://');
-      expect(readFileAndMode(composePath).content).toContain('postgres:16-alpine');
+      expect(firstEnv.content).toContain('VALKEY_URL=valkey://');
+      const composeContent = readFileAndMode(composePath).content;
+      expect(composeContent).toContain('postgres:16-alpine');
+      expect(composeContent).toContain('valkey/valkey:9-alpine');
       expect(buildStandaloneComposeFile('s3')).toContain('rustfs/rustfs');
 
       await expect(

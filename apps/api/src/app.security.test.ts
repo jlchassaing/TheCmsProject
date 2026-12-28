@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app';
-import { loadApiEnv, type ApiEnv } from './config/env';
+import { loadApiEnv, toValkeyClientUrl, type ApiEnv } from './config/env';
 import { ForbiddenError } from './errors/domain-errors';
 import { PINO_REDACT_PATHS } from './logger';
 
@@ -13,7 +13,7 @@ const VALID_TEST_ENV: Record<string, string> = {
   ADMIN_ORIGIN: 'http://localhost:5173',
   DELIVERY_ALLOWED_ORIGINS: 'http://localhost:3000',
   DATABASE_URL: 'postgresql://cms_dev:secret@127.0.0.1:5432/cms_dev',
-  REDIS_URL: 'redis://:secret@127.0.0.1:6379/0',
+  VALKEY_URL: 'valkey://:secret@127.0.0.1:6379/0',
   JWT_SIGNING_SECRET: 'a'.repeat(32),
   COOKIE_SECRET: 'b'.repeat(32),
   DATA_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4),
@@ -108,13 +108,34 @@ describe('SECURITY — @cms/api bootstrap, headers, isolation & error handling',
     await app.close();
   });
 
-  it('reports 503 degraded on /ready when database or redis check fails', async () => {
+  it('normalizes valkey:// and valkeys:// URLs for ioredis and supports legacy REDIS_URL fallback', () => {
+    expect(toValkeyClientUrl('valkey://:secret@127.0.0.1:6379/0')).toBe(
+      'redis://:secret@127.0.0.1:6379/0',
+    );
+    expect(toValkeyClientUrl('valkeys://:secret@valkey.example:6380/0')).toBe(
+      'rediss://:secret@valkey.example:6380/0',
+    );
+    const { VALKEY_URL: _ignored, ...withoutValkey } = VALID_TEST_ENV;
+    const legacy = loadApiEnv({
+      ...withoutValkey,
+      REDIS_URL: 'redis://:legacy@127.0.0.1:6379/0',
+    });
+    expect(legacy.VALKEY_URL).toBe('redis://:legacy@127.0.0.1:6379/0');
+    expect(() =>
+      loadApiEnv({
+        ...VALID_TEST_ENV,
+        VALKEY_URL: 'http://127.0.0.1:6379',
+      }),
+    ).toThrow(/VALKEY_URL/);
+  });
+
+  it('reports 503 degraded on /ready when database or valkey check fails', async () => {
     const env: ApiEnv = loadApiEnv(VALID_TEST_ENV);
     const app = await buildApp(env, {
       disableLogging: true,
       readinessChecks: {
         checkDatabase: async () => true,
-        checkRedis: async () => false,
+        checkValkey: async () => false,
       },
     });
 
@@ -122,7 +143,7 @@ describe('SECURITY — @cms/api bootstrap, headers, isolation & error handling',
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual({
       status: 'degraded',
-      checks: { database: true, redis: false },
+      checks: { database: true, valkey: false },
     });
 
     await app.close();

@@ -34,7 +34,7 @@ Inspectez les journaux du service concerné :
 
 ```bash
 docker compose logs postgres
-docker compose logs redis
+docker compose logs valkey
 docker compose logs rustfs
 ```
 

@@ -36,7 +36,7 @@ flowchart TB
 
     subgraph Data["Couche Persistance & Infrastructure"]
         PG["PostgreSQL\n(Arbre Locations, Contents JSONB, RBAC, Audit)"]
-        Redis["Redis\n(Rate limiting, Cache Delivery, Queues, Sessions)"]
+        Valkey["Valkey\n(Rate limiting, Cache Delivery, Queues, Sessions)"]
         Storage["Stockage Objets\n(S3 / MinIO / FS hors webroot)"]
     end
 
@@ -52,10 +52,10 @@ flowchart TB
     AuthZ --> Domain
     Domain <--> PluginEngine
     Domain --> PG
-    Domain --> Redis
+    Domain --> Valkey
     Domain --> Storage
     Worker --> PG
-    Worker --> Redis
+    Worker --> Valkey
     Worker --> Storage
     Worker -. "Revalidation ISR" .-> Web
 ```
@@ -72,7 +72,7 @@ flowchart TB
 | **Validation**             | **Zod** (`fastify-type-provider-zod`)              | Source unique de vérité pour la validation runtime, l'inférence TypeScript et la génération OpenAPI 3.1.                                                                                        |
 | **Base de données**        | **PostgreSQL 16+**                                 | Transactions ACID, requêtes récursives (`WITH RECURSIVE`), Materialized Path / `ltree` pour l'arbre de `Locations`, `JSONB` indexé (GIN) pour les champs dynamiques.                            |
 | **Accès données**          | **Drizzle ORM**                                    | Proche du SQL pur (idéal pour les opérations d'arbre complexes et verrous), typage strict, migrations SQL versionnées et auditables.                                                            |
-| **Cache & Queues**         | **Redis 7+** (avec BullMQ)                         | Rate limiting distribué, invalidation de cache Delivery, file de tâches asynchrones (publication programmée, traitement d'images, webhooks).                                                    |
+| **Cache & Queues**         | **Valkey 9+** (compatible Redis / BullMQ)          | Rate limiting distribué, invalidation de cache Delivery, file de tâches asynchrones (publication programmée, traitement d'images, webhooks).                                                    |
 | **Back-office Admin**      | **React 19 + Vite + TypeScript**                   | Écosystème riche pour l'éditeur (CKEditor 5 extensible), vue arbre drag-and-drop, formulaires dynamiques et plugins UI.                                                                         |
 | **Routing & Data (Admin)** | **TanStack Router + TanStack Query**               | Routing typé, gestion fine du cache serveur, optimistic updates maîtrisées, annulation de requêtes.                                                                                             |
 | **UI / Styling**           | **Tailwind CSS + Radix UI**                        | Composants accessibles (WAI-ARIA), zéro style imposé, personnalisation propre et maintenable.                                                                                                   |
@@ -128,7 +128,7 @@ theCmsProject/
 ├── plugins/                      # Plugins officiels optionnels (ex: seo-meta, audit-exporter)
 ├── docs/                         # Documentation fonctionnelle, technique, sécurité, ADRs, backlog
 ├── docker/                       # Dockerfiles multi-stage non-root & configs locales
-├── docker-compose.yml            # PostgreSQL, Redis, MinIO (S3 local) pour le développement
+├── docker-compose.yml            # PostgreSQL, Valkey, RustFS (S3 local) pour le développement
 ├── pnpm-workspace.yaml
 └── package.json
 ```
@@ -195,6 +195,6 @@ sequenceDiagram
 
 ## 7. Stratégie d'évolution et scalabilité
 
-- **Stateless API** : aucune session en mémoire processus (état partagé dans PostgreSQL/Redis) permettant la montée en charge horizontale de `apps/api`.
+- **Stateless API** : aucune session en mémoire processus (état partagé dans PostgreSQL/Valkey) permettant la montée en charge horizontale de `apps/api`.
 - **Recherche plein texte** : PostgreSQL Full-Text Search (`tsvector` + index GIN) en v1, avec interface `SearchEngineAdapter` permettant de brancher Meilisearch ou OpenSearch ultérieurement sans modifier les services métier.
-- **Observabilité** : corrélation de requêtes (`X-Request-Id`), logs JSON structurés Pino, endpoint `/health` (liveness) et `/ready` (readiness vérifiant PostgreSQL et Redis, protégé/interne).
+- **Observabilité** : corrélation de requêtes (`X-Request-Id`), logs JSON structurés Pino, endpoint `/health` (liveness) et `/ready` (readiness vérifiant PostgreSQL et Valkey, protégé/interne).

@@ -1,30 +1,33 @@
-import Redis from 'ioredis';
+import Valkey from 'ioredis';
 import { buildApp } from './app';
-import { loadApiEnv } from './config/env';
+import { loadApiEnv, toValkeyClientUrl } from './config/env';
 import { checkDatabaseHealth, createDatabase } from './db/client';
 
 /**
  * Point d'entrée exécutable du serveur `@cms/api`.
  *
  * Valide l'environnement en mode `fail-fast`, ouvre le pool PostgreSQL et le client
- * Redis, monte les routes métier Admin & Delivery, et installe les gestionnaires
+ * Valkey, monte les routes métier Admin & Delivery, et installe les gestionnaires
  * d'arrêt gracieux (`SIGINT`, `SIGTERM`).
  */
 async function main(): Promise<void> {
   const env = loadApiEnv(process.env);
   const { pool, db } = createDatabase(env.DATABASE_URL);
-  const redis = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 2 });
+  const valkey = new Valkey(toValkeyClientUrl(env.VALKEY_URL), {
+    lazyConnect: true,
+    maxRetriesPerRequest: 2,
+  });
 
   const app = await buildApp(env, {
     db,
     readinessChecks: {
       checkDatabase: () => checkDatabaseHealth(pool),
-      checkRedis: async () => {
+      checkValkey: async () => {
         try {
-          if (redis.status === 'wait') {
-            await redis.connect();
+          if (valkey.status === 'wait') {
+            await valkey.connect();
           }
-          return (await redis.ping()) === 'PONG';
+          return (await valkey.ping()) === 'PONG';
         } catch {
           return false;
         }
@@ -35,7 +38,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Graceful shutdown initiated');
     await app.close();
-    await Promise.allSettled([pool.end(), redis.quit()]);
+    await Promise.allSettled([pool.end(), valkey.quit()]);
     process.exit(0);
   };
 

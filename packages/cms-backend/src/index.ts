@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Redis from 'ioredis';
+import Valkey from 'ioredis';
 import type { Pool } from 'pg';
 import {
   buildApp,
@@ -10,7 +10,7 @@ import {
   type ReadinessChecks,
   type RouteExtensionContext,
 } from '@cms/api/app';
-import { apiEnvSchema, loadApiEnv, type ApiEnv } from '@cms/api/config/env';
+import { apiEnvSchema, loadApiEnv, toValkeyClientUrl, type ApiEnv } from '@cms/api/config/env';
 import {
   checkDatabaseHealth,
   createDatabase,
@@ -26,6 +26,7 @@ export {
   createDatabase,
   loadApiEnv,
   resolveAllowedAdminOrigins,
+  toValkeyClientUrl,
   type ApiEnv,
   type BuildAppOptions,
   type CmsDatabase,
@@ -93,7 +94,10 @@ export async function createCmsServer(options: CreateCmsServerOptions = {}) {
     await runCmsMigrations(pool);
   }
 
-  const redis = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 2 });
+  const valkey = new Valkey(toValkeyClientUrl(env.VALKEY_URL), {
+    lazyConnect: true,
+    maxRetriesPerRequest: 2,
+  });
 
   const app = await buildApp(env, {
     db,
@@ -104,12 +108,12 @@ export async function createCmsServer(options: CreateCmsServerOptions = {}) {
     ...(options.extendDeliveryApp ? { extendDeliveryApp: options.extendDeliveryApp } : {}),
     readinessChecks: {
       checkDatabase: () => checkDatabaseHealth(pool),
-      checkRedis: async () => {
+      checkValkey: async () => {
         try {
-          if (redis.status === 'wait') {
-            await redis.connect();
+          if (valkey.status === 'wait') {
+            await valkey.connect();
           }
-          return (await redis.ping()) === 'PONG';
+          return (await valkey.ping()) === 'PONG';
         } catch {
           return false;
         }
@@ -122,11 +126,11 @@ export async function createCmsServer(options: CreateCmsServerOptions = {}) {
     app,
     db,
     pool,
-    redis,
+    valkey,
     start: () => app.listen({ host: env.API_HOST, port: env.API_PORT }),
     close: async () => {
       await app.close();
-      await Promise.allSettled([pool.end(), redis.quit()]);
+      await Promise.allSettled([pool.end(), valkey.quit()]);
     },
   };
 }

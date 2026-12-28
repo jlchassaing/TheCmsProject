@@ -32,7 +32,7 @@ const BASE_ENV: Record<string, string> = {
   ADMIN_ORIGIN: 'https://admin.cms.example',
   DELIVERY_ALLOWED_ORIGINS: 'https://www.cms.example',
   DATABASE_URL: 'postgresql://cms_prod:secret@127.0.0.1:5432/cms_prod',
-  REDIS_URL: 'redis://:secret@127.0.0.1:6379/0',
+  VALKEY_URL: 'valkey://:secret@127.0.0.1:6379/0',
   JWT_SIGNING_SECRET: 'prod_jwt_signing_secret_minimum_32_characters_long',
   COOKIE_SECRET: 'prod_cookie_signing_secret_minimum_32_characters_long',
   DATA_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4),

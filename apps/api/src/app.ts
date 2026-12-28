@@ -27,8 +27,8 @@ import { registerDeliveryRoutes } from './routes/delivery.routes';
 export interface ReadinessChecks {
   /** Vérifie la connectivité PostgreSQL. */
   readonly checkDatabase: () => Promise<boolean>;
-  /** Vérifie la connectivité Redis. */
-  readonly checkRedis: () => Promise<boolean>;
+  /** Vérifie la connectivité Valkey. */
+  readonly checkValkey: () => Promise<boolean>;
 }
 
 /** Déclaration d'un plugin CMS avec sa configuration optionnelle à enregistrer au démarrage. */
@@ -260,7 +260,7 @@ export async function buildApp(
 
   const readinessChecks: ReadinessChecks = options.readinessChecks ?? {
     checkDatabase: async () => true,
-    checkRedis: async () => true,
+    checkValkey: async () => true,
   };
 
   app.get(
@@ -268,28 +268,28 @@ export async function buildApp(
     {
       schema: {
         tags: ['Operations'],
-        summary: 'Sonde readiness vérifiant PostgreSQL et Redis',
+        summary: 'Sonde readiness vérifiant PostgreSQL et Valkey',
         response: {
           200: z.object({
             status: z.literal('ready'),
-            checks: z.object({ database: z.boolean(), redis: z.boolean() }),
+            checks: z.object({ database: z.boolean(), valkey: z.boolean() }),
           }),
           503: z.object({
             status: z.literal('degraded'),
-            checks: z.object({ database: z.boolean(), redis: z.boolean() }),
+            checks: z.object({ database: z.boolean(), valkey: z.boolean() }),
           }),
         },
       },
     },
     async (_request, reply) => {
-      const [database, redis] = await Promise.all([
+      const [database, valkey] = await Promise.all([
         readinessChecks.checkDatabase().catch(() => false),
-        readinessChecks.checkRedis().catch(() => false),
+        readinessChecks.checkValkey().catch(() => false),
       ]);
-      if (database && redis) {
-        return reply.status(200).send({ status: 'ready', checks: { database, redis } });
+      if (database && valkey) {
+        return reply.status(200).send({ status: 'ready', checks: { database, valkey } });
       }
-      return reply.status(503).send({ status: 'degraded', checks: { database, redis } });
+      return reply.status(503).send({ status: 'degraded', checks: { database, valkey } });
     },
   );
 

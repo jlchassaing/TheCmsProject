@@ -59,7 +59,7 @@ Ouvrez `.env` et vérifiez les variables critiques (ne **jamais** commiter `.env
 | `VITE_API_BASE_URL`       | URL de l'API consommée par le Back-office           | `http://127.0.0.1:4000`                           |
 | `CMS_API_URL`             | URL de l'API consommée côté serveur par Next.js     | `http://127.0.0.1:4000`                           |
 | `DATABASE_URL`            | Chaîne de connexion PostgreSQL 16                   | `postgresql://cms_dev:...@127.0.0.1:5432/cms_dev` |
-| `REDIS_URL`               | Chaîne de connexion Redis 7                         | `redis://:...@127.0.0.1:6379/0`                   |
+| `VALKEY_URL`              | Chaîne de connexion Valkey 9 (`REDIS_URL` accepté)  | `valkey://:...@127.0.0.1:6379/0`                  |
 | `JWT_SIGNING_SECRET`      | Secret signature JWT & Preview (>= 32 caractères)   | `openssl rand -hex 32`                            |
 | `COOKIE_SECRET`           | Secret signature cookies Fastify (>= 32 caractères) | `openssl rand -hex 32`                            |
 | `DATA_ENCRYPTION_KEY_HEX` | Clé AES-256-GCM (exactement 64 caractères hex)      | `openssl rand -hex 32`                            |
@@ -80,7 +80,7 @@ pnpm dev:infra
 Cette commande démarre trois conteneurs sains et isolés sur `127.0.0.1` :
 
 - **PostgreSQL 16** (`127.0.0.1:5432`) — base relationnelle du dépôt de contenus et de l'arbre.
-- **Redis 7** (`127.0.0.1:6379`) — cache et rate-limiting.
+- **Valkey 9** (`127.0.0.1:6379`) — cache et rate-limiting.
 - **RustFS** (`127.0.0.1:9000` API S3, `127.0.0.1:9001` console web) — stockage objet S3-compatible open-source pour la Médiathèque.
 
 Vérifiez leur état :

@@ -8,7 +8,7 @@ La sécurité est une **exigence non négociable de premier ordre** dans **TheCm
 
 | Menace                        | Scénario typique sur un CMS                                                                                                                     | Contre-mesures obligatoires                                                                                                                                                                         |
 | :---------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Spoofing (Usurpation)**     | Vol de session admin, brute-force, réutilisation de refresh token.                                                                              | Argon2id, cookies `HttpOnly; Secure; SameSite=Strict`, rotation de refresh tokens avec détection de réutilisation (revocation de famille), 2FA/TOTP, rate-limiting Redis.                           |
+| **Spoofing (Usurpation)**     | Vol de session admin, brute-force, réutilisation de refresh token.                                                                              | Argon2id, cookies `HttpOnly; Secure; SameSite=Strict`, rotation de refresh tokens avec détection de réutilisation (revocation de famille), 2FA/TOTP, rate-limiting Valkey.                          |
 | **Tampering (Altération)**    | Injection SQL sur l'arbre, XSS stocké via RichText ou SVG, pollution de paramètres (`mass assignment`).                                         | Drizzle requêtes paramétrées strictes, validation Zod en mode `.strict()`, sanitization HTML serveur liste blanche, rejet/sanitization SVG, ré-encodage images (`sharp`).                           |
 | **Repudiation (Répudiation)** | Suppression ou modification de contenu/permissions sans trace.                                                                                  | Journal d'audit append-only (`audit_logs`) avec acteur, IP, `request_id`, action et cible sur toutes les opérations sensibles.                                                                      |
 | **Information Disclosure**    | Fuite de brouillons (`DRAFT`) ou nœuds masqués (`hidden`/`invisible`), fuite inter-sites, IDOR sur `contentId`/`locationId`, énumération d'IDs. | Séparation stricte Admin vs Delivery API, UUID externes (`public_id`), filtrage obligatoire par `root_location_id` du site, vérifications RBAC/ABAC systématiques côté serveur, redaction des logs. |
@@ -39,7 +39,7 @@ La sécurité est une **exigence non négociable de premier ordre** dans **TheCm
 
 ### 2.4 Protection contre la force brute
 
-- Rate-limiting progressif dans Redis par IP **et** par identifiant ciblé.
+- Rate-limiting progressif dans Valkey par IP **et** par identifiant ciblé.
 - Verrouillage temporaire exponentiel après N échecs consécutifs (`failed_login_attempts`, `locked_until`).
 
 ---
