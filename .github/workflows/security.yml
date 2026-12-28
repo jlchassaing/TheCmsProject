@@ -61,19 +61,19 @@ jobs:
           persist-credentials: false
 
       - name: Lint api.Dockerfile
-        uses: hadolint/hadolint-action@v3.1.0
+        uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: docker/api.Dockerfile
           failure-threshold: error
 
       - name: Lint admin.Dockerfile
-        uses: hadolint/hadolint-action@v3.1.0
+        uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: docker/admin.Dockerfile
           failure-threshold: error
 
       - name: Lint web.Dockerfile
-        uses: hadolint/hadolint-action@v3.1.0
+        uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: docker/web.Dockerfile
           failure-threshold: error
