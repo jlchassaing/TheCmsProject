@@ -77,7 +77,7 @@ pnpm test:coverage  # Tests unitaires + couverture V8
 pnpm test:security  # Suite sécurité OWASP ASVS (*.security.test.ts)
 pnpm security:docker # Audit Hadolint + Trivy des images Docker (api/admin/web)
 pnpm build          # Build de production API, Admin et Web
-pnpm pkg:build && pnpm pkg:pack # Compile et génère les paquets npm v1.0.0 (.tgz)
+pnpm pkg:build && pnpm pkg:pack # Compile et génère les paquets npm v1.1.0 (.tgz)
 ```
 
 ---
@@ -110,7 +110,7 @@ La documentation complète (VitePress) est prête pour un déploiement **100 % g
 | [Droits, Groupes & Utilisateur Anonyme](./docs/guide/permissions-and-users.md) | Modules/fonctions RBAC+ABAC, héritage par groupes sous `/1/2/` et accès public sans session (`site:login`).                        |
 | [Personnalisation & Paquets npm](./docs/guide/customization.md)                | Installer `@jlchassaing/cms-backend` & `@jlchassaing/cms-frontend`, créer un thème personnalisé, étendre le backend via plugins.   |
 | [Guide Développeur](./docs/guide/developer-guide.md)                           | Créer un plugin (`@cms/plugin-sdk`), un thème enfant (`@cms/theme-engine`), consommer la Delivery API et publier sur GitHub Pages. |
-| [Changelog (v1.0.0)](./CHANGELOG.md)                                           | Notes de version de la première release stable `v1.0.0`.                                                                           |
+| [Changelog (v1.1.0)](./CHANGELOG.md)                                           | Notes de version des releases stables (`v1.1.0`, `v1.0.0`).                                                                        |
 | [Dépannage & FAQ](./docs/guide/troubleshooting.md)                             | Solutions rapides aux erreurs courantes (ports, CORS, Docker, Next.js, GitHub Pages).                                              |
 
 ### Documentation d'architecture & sécurité
