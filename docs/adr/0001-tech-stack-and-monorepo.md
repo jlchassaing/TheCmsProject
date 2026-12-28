@@ -16,7 +16,7 @@ Nous construisons un CMS modulaire en écosystème JavaScript avec :
 ## Décision
 
 1. **Langage & Organisation** : **TypeScript en mode `strict`** au sein d'un **monorepo `pnpm workspaces`** (`apps/api`, `apps/admin`, `apps/web`, `packages/*`, `plugins/*`).
-2. **Back-end** : **Fastify 5** + **Zod** (`fastify-type-provider-zod`) + **Drizzle ORM** + **PostgreSQL 16+** + **Redis/BullMQ**.
+2. **Back-end** : **Fastify 5** + **Zod** (`fastify-type-provider-zod`) + **Drizzle ORM** + **PostgreSQL 16+** + **Valkey 9/BullMQ**.
 3. **Back-office Admin** : **React 19 + Vite** + TanStack Router & Query + Tailwind CSS / Radix UI.
 4. **Front public de référence** : **Next.js (App Router)** consommant exclusivement la Delivery API (SSR/ISR).
 

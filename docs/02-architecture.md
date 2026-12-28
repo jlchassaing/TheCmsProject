@@ -37,7 +37,7 @@ flowchart TB
     subgraph Data["Couche Persistance & Infrastructure"]
         PG["PostgreSQL\n(Arbre Locations, Contents JSONB, RBAC, Audit)"]
         Valkey["Valkey\n(Rate limiting, Cache Delivery, Queues, Sessions)"]
-        Storage["Stockage Objets\n(S3 / MinIO / FS hors webroot)"]
+        Storage["Stockage Objets\n(S3 / RustFS / FS hors webroot)"]
     end
 
     Admin --> Proxy
