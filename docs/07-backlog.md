@@ -39,16 +39,16 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 ### [M0-02] Mettre en place l'environnement Docker local et le pipeline CI sécurité
 
 - **Labels** : `ci-cd`, `security`, `priority:high`
-- **Objectif** : Fournir `docker-compose.yml` (PostgreSQL 16, Redis 7, MinIO S3 local) et les workflows GitHub Actions exécutant lint, typecheck, tests et audit sécurité des dépendances.
+- **Objectif** : Fournir `docker-compose.yml` (PostgreSQL 16, Valkey 9, RustFS S3 local) et les workflows GitHub Actions exécutant lint, typecheck, tests et audit sécurité des dépendances.
 - **Critères d'acceptation** :
-  - `docker compose up -d` démarre PostgreSQL, Redis et MinIO prêts pour le dev et les tests.
+  - `docker compose up -d` démarre PostgreSQL, Valkey et RustFS prêts pour le dev et les tests.
   - Workflow GitHub Actions exécuté sur PR : `pnpm --frozen-lockfile`, lint, typecheck, tests, `pnpm audit --audit-level=high`.
   - Dockerfiles multi-stage non-root préparés pour `api`, `admin` et `web`.
 
 ### [M0-03] Bootstrap du serveur Fastify Core, validation env Zod, logs Pino sécurisés et OpenAPI
 
 - **Labels** : `backend`, `security`, `documentation`, `priority:high`
-- **Objectif** : Initialiser `apps/api` avec Fastify 5, `fastify-type-provider-zod`, gestion centralisée des erreurs RFC 9457, headers sécurité (`@fastify/helmet`), CORS strict, rate-limiting Redis, logs Pino avec redaction des secrets, endpoints `/health` & `/ready`, et génération OpenAPI 3.1.
+- **Objectif** : Initialiser `apps/api` avec Fastify 5, `fastify-type-provider-zod`, gestion centralisée des erreurs RFC 9457, headers sécurité (`@fastify/helmet`), CORS strict, rate-limiting Valkey, logs Pino avec redaction des secrets, endpoints `/health` & `/ready`, et génération OpenAPI 3.1.
 - **Critères d'acceptation** :
   - Démarrage échoue immédiatement (`fail-fast`) si une variable d'environnement critique (DB, clés de chiffrement/signature) est manquante ou trop faible.
   - Aucun secret (`authorization`, `cookie`, `password`, `token`) n'apparaît dans les logs.
@@ -70,7 +70,7 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 ### [M1-02] Implémenter l'authentification sécurisée (Argon2id, JWT, Refresh Rotation, 2FA TOTP)
 
 - **Labels** : `backend`, `security`, `priority:high`
-- **Objectif** : Construire le module d'authentification Admin (`/api/v1/admin/auth/*`) : login, logout, refresh avec rotation & détection de réutilisation, protection brute-force Redis, protection CSRF, activation/vérification 2FA TOTP + codes de récupération.
+- **Objectif** : Construire le module d'authentification Admin (`/api/v1/admin/auth/*`) : login, logout, refresh avec rotation & détection de réutilisation, protection brute-force Valkey, protection CSRF, activation/vérification 2FA TOTP + codes de récupération.
 - **Critères d'acceptation** :
   - Mots de passe hachés Argon2id, secrets TOTP chiffrés AES-256-GCM au repos.
   - Refresh tokens stockés en hash SHA-256 en BDD et délivrés en cookie `HttpOnly; Secure; SameSite=Strict`.
@@ -221,7 +221,7 @@ Chaque tâche hérite des exigences transverses définies dans [`docs/05-securit
 ### [M4-01] Implémenter le Multi-sites (`Sites`) et l'API publique Delivery (`/api/v1/delivery/*`)
 
 - **Labels** : `backend`, `security`, `priority:high`
-- **Objectif** : Développer la gestion des `Sites` (racine `rootLocationId`, domaines, langues) et les endpoints lecture seule de la Delivery API (résolution par host + path, arbre/menus du site, breadcrumbs, redirections 301, cache Redis/ETag).
+- **Objectif** : Développer la gestion des `Sites` (racine `rootLocationId`, domaines, langues) et les endpoints lecture seule de la Delivery API (résolution par host + path, arbre/menus du site, breadcrumbs, redirections 301, cache Valkey/ETag).
 - **Critères d'acceptation** :
   - Isolation stricte : impossible de résoudre une `Location` hors du sous-arbre `rootLocationId` du site interrogé.
   - Impossible d'exposer un contenu `DRAFT`, `ARCHIVED`, `TRASHED` ou une `Location` `hidden`/`invisible` sur la Delivery API.

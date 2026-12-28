@@ -17,7 +17,7 @@ Les CMS figurent parmi les cibles les plus exposées sur le web (XSS stocké, up
    - Mots de passe hachés **Argon2id**.
    - Access Token JWT asymétrique court (10-15 min) en mémoire côté SPA (jamais en `localStorage`).
    - Refresh Token opaque en cookie `HttpOnly; Secure; SameSite=Strict`, stocké haché SHA-256 en BDD avec rotation et révocation de famille en cas de réutilisation.
-   - 2FA **TOTP** natif (secret chiffré AES-256-GCM au repos) + rate limiting Redis.
+   - 2FA **TOTP** natif (secret chiffré AES-256-GCM au repos) + rate limiting Valkey.
 3. **Autorisations RBAC + ABAC centralisées** :
    - Modèle **Deny by default** évalué exclusivement côté serveur par un `PolicyDecisionPoint`, incluant les limitations de sous-arbre (`path_string`), `ContentType`, `Section`, langue et propriétaire.
 4. **Contenus et Médias défensifs** :
