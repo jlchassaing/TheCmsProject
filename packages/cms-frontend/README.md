@@ -1,6 +1,6 @@
 # `@jlchassaing/cms-frontend`
 
-Package **frontend autonome (`v1.0.0`)** de **TheCmsProject** — aucune dépendance backend (`fastify`, `pg`, `sharp`, `argon2`, etc.), publié sur **GitHub Packages**.
+Package **frontend autonome (`v1.1.0`)** de **TheCmsProject** — aucune dépendance backend (`fastify`, `pg`, `sharp`, `argon2`, etc.), publié sur **GitHub Packages**.
 
 Voir également le guide complet : [`docs/guide/customization.md`](../../docs/guide/customization.md).
 

@@ -1,4 +1,4 @@
-# Personnalisation & Paquets npm (`v1.0.0`)
+# Personnalisation & Paquets npm (`v1.1.0`)
 
 **TheCmsProject** est distribué sous forme de **deux paquets npm indépendants** afin que vous puissiez installer séparément le backend et le frontend dans votre propre projet, puis personnaliser librement le design, les types de champs, les plugins et les routes BFF.
 
@@ -38,15 +38,15 @@ Les archives `.tgz` + `SHA256SUMS.txt` sont publiées automatiquement sur chaque
 pnpm pkg:build
 pnpm pkg:pack
 # Génère :
-# - jlchassaing-cms-backend-1.0.0.tgz
-# - jlchassaing-cms-frontend-1.0.0.tgz
+# - jlchassaing-cms-backend-1.1.0.tgz
+# - jlchassaing-cms-frontend-1.1.0.tgz
 ```
 
 Puis installez-les dans votre projet externe :
 
 ```bash
-pnpm add ./vendor/jlchassaing-cms-frontend-1.0.0.tgz react react-dom
-pnpm add ./vendor/jlchassaing-cms-backend-1.0.0.tgz
+pnpm add ./vendor/jlchassaing-cms-frontend-1.1.0.tgz react react-dom
+pnpm add ./vendor/jlchassaing-cms-backend-1.1.0.tgz
 ```
 
 ---

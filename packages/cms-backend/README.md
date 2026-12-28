@@ -1,6 +1,6 @@
 # `@jlchassaing/cms-backend`
 
-Package **backend autonome (`v1.0.0`)** de **TheCmsProject** (aucune dépendance React/frontend), publié sur **GitHub Packages**.
+Package **backend autonome (`v1.1.0`)** de **TheCmsProject** (aucune dépendance React/frontend), publié sur **GitHub Packages**.
 
 ## Installation
 
