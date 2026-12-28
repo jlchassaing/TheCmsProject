@@ -62,7 +62,7 @@
     "@cms/theme-default": "workspace:*",
     "@cms/theme-engine": "workspace:*",
     "@cms/validation": "workspace:*",
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "react": "^19.3.1",
     "tsup": "^9.0.0"

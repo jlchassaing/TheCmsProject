@@ -74,7 +74,7 @@
     "@cms/richtext-ckeditor": "workspace:*",
     "@cms/shared-types": "workspace:*",
     "@cms/validation": "workspace:*",
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "tsup": "^9.0.0"
   }
