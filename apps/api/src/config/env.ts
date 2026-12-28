@@ -22,7 +22,13 @@ export const apiEnvSchema = z.object({
         .filter((origin) => origin.length > 0),
     ),
   DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url(),
+  VALKEY_URL: z
+    .string()
+    .url()
+    .refine(
+      (value) => /^(valkeys?|rediss?):\/\//i.test(value),
+      'VALKEY_URL doit utiliser le protocole valkey://, valkeys://, redis:// ou rediss://.',
+    ),
   // SECURITY : secrets cryptographiques d'entropie minimale (32 caractères / 256 bits)
   JWT_SIGNING_SECRET: z
     .string()
@@ -53,7 +59,16 @@ export const apiEnvSchema = z.object({
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 /**
+ * Normalise une URL `valkey://` / `valkeys://` vers le schéma attendu par `ioredis` (`redis://` / `rediss://`).
+ */
+export function toValkeyClientUrl(url: string): string {
+  return url.replace(/^valkey(s?):\/\//i, 'redis$1://');
+}
+
+/**
  * Charge et valide les variables d'environnement de l'API.
+ *
+ * Accepte `REDIS_URL` en repli si `VALKEY_URL` n'est pas défini (compatibilité ascendante).
  *
  * @security Ne jamais afficher les valeurs brutes des variables secrètes dans le message d'erreur.
  * @param source - Dictionnaire de variables d'environnement (par défaut `process.env`).
@@ -61,7 +76,9 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
  * @throws {Error} Si une ou plusieurs variables requises sont invalides ou manquantes.
  */
 export function loadApiEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
-  const parsed = apiEnvSchema.safeParse(source);
+  const normalizedSource =
+    source.VALKEY_URL || !source.REDIS_URL ? source : { ...source, VALKEY_URL: source.REDIS_URL };
+  const parsed = apiEnvSchema.safeParse(normalizedSource);
   if (!parsed.success) {
     const failedKeys = parsed.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)

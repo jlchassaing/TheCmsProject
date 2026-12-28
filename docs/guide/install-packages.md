@@ -53,11 +53,11 @@ pnpm exec cms-setup
 
 L'assistant vous propose **3 modes de base de données PostgreSQL** :
 
-| Option | Profil PostgreSQL                                               | Ce que génère `cms-setup`                                                        |
-| :----- | :-------------------------------------------------------------- | :------------------------------------------------------------------------------- |
-| **1**  | **PostgreSQL 16 via Docker Compose** (recommandé en dev)        | `.env` + `docker-compose.cms.yml` optionnel (PostgreSQL 16 + Redis 7 [+ RustFS]) |
-| **2**  | **PostgreSQL local installé sur la machine** (natif / système)  | `.env` pointant sur votre instance (`host`, `port`, `user`, `password`, `db`)    |
-| **3**  | **PostgreSQL distant / managé** (Neon, Supabase, RDS, Scaleway) | `.env` avec `DATABASE_URL` validée et `sslmode=require` imposé automatiquement   |
+| Option | Profil PostgreSQL                                               | Ce que génère `cms-setup`                                                         |
+| :----- | :-------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
+| **1**  | **PostgreSQL 16 via Docker Compose** (recommandé en dev)        | `.env` + `docker-compose.cms.yml` optionnel (PostgreSQL 16 + Valkey 9 [+ RustFS]) |
+| **2**  | **PostgreSQL local installé sur la machine** (natif / système)  | `.env` pointant sur votre instance (`host`, `port`, `user`, `password`, `db`)     |
+| **3**  | **PostgreSQL distant / managé** (Neon, Supabase, RDS, Scaleway) | `.env` avec `DATABASE_URL` validée et `sslmode=require` imposé automatiquement    |
 
 ### Utilisation non-interactive (CI / scripts)
 

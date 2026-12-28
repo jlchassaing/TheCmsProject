@@ -6,7 +6,7 @@ Ce guide définit l'architecture de déploiement durcie de **TheCmsProject** en 
 
 ## 1. Architecture réseau & Reverse Proxy TLS
 
-En production, aucune application Node.js ni aucun service d'infrastructure (PostgreSQL, Redis, RustFS/S3) ne doit être exposé directement sur Internet :
+En production, aucune application Node.js ni aucun service d'infrastructure (PostgreSQL, Valkey, RustFS/S3) ne doit être exposé directement sur Internet :
 
 ```
 Internet (HTTPS TLS 1.3 uniquement)
@@ -16,7 +16,7 @@ Internet (HTTPS TLS 1.3 uniquement)
    └── https://admin.example.com  ──► Reverse Proxy (IP allowlist / VPN / WAF) ──► @cms/admin + /api/v1/admin/*
                                                                                          │
                                                      Réseau privé isolé (non routable)   ▼
-                                                  PostgreSQL 16 (TLS) · Redis 7 (ACL) · S3 / RustFS
+                                                  PostgreSQL 16 (TLS) · Valkey 9 (ACL) · S3 / RustFS
 ```
 
 ### En-têtes et règles reverse proxy recommandées
@@ -60,7 +60,7 @@ openssl rand -hex 32   # 64 caractères hexadécimaux (256 bits)
 2. **Stockage objets S3 / RustFS (Médiathèque)** :
    - Activer le versioning de bucket et la réplication cross-region / cross-AZ.
    - Aucun accès public direct au bucket : tous les téléchargements passent par `/api/v1/delivery/media/:assetId` (ou CDN signé devant la Delivery API) qui impose `X-Content-Type-Options: nosniff` et `Content-Security-Policy: sandbox`.
-3. **Redis 7** :
+3. **Valkey 9** :
    - Éphémère (cache + rate-limiting) ; protégé par mot de passe ACL (`requirepass`), sans exposition réseau externe.
 
 ---
@@ -70,7 +70,7 @@ openssl rand -hex 32   # 64 caractères hexadécimaux (256 bits)
 - **Logs structurés JSON (Pino)** : redaction automatique garantie (`req.headers.authorization`, `req.headers.cookie`, `*.password`, `*.token`, `*.secret`), corrélation bout-en-bout via l'en-tête `X-Request-Id`.
 - **Sondes Kubernetes / Orchestrateur** :
   - `GET /health` -> **Liveness probe** (processus réactif).
-  - `GET /ready` -> **Readiness probe** (vérifie activement PostgreSQL et Redis, renvoie `503 degraded` si un composant échoue).
+  - `GET /ready` -> **Readiness probe** (vérifie activement PostgreSQL et Valkey, renvoie `503 degraded` si un composant échoue).
 - **Alertes sécurité prioritaires sur `audit_logs`** :
   - `security.refresh_token_reuse_detected` (`DENIED`) -> vol potentiel de cookie refresh token (famille déjà révoquée automatiquement).
   - `security.richtext_injection_blocked` (`DENIED`) -> tentative XSS soumise sur un champ RichText.

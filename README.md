@@ -12,7 +12,7 @@
 [![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-0.45.4-C5F74F?logo=drizzle&logoColor=black)](https://orm.drizzle.team/)
 [![Zod](https://img.shields.io/badge/Zod-4.6.7-3E67B1?logo=zod&logoColor=white)](https://zod.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Valkey](https://img.shields.io/badge/Valkey-9-4B55D1?logo=valkey&logoColor=white)](https://valkey.io/)
 [![React](https://img.shields.io/badge/React-19.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5.3-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![Vite](https://img.shields.io/badge/Vite-8.4.6-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
@@ -46,7 +46,7 @@ Un **CMS Headless modulaire en TypeScript**, conçu avec une **séparation stric
 ```bash
 pnpm install
 pnpm setup:install # Assistant interactif : sélection BDD (Docker / local / managée TLS) + secrets .env
-pnpm dev:infra     # Démarre PostgreSQL 16, Redis 7 et RustFS (stockage S3 local) sur 127.0.0.1
+pnpm dev:infra     # Démarre PostgreSQL 16, Valkey 9 et RustFS (stockage S3 local) sur 127.0.0.1
 
 # Charger .env puis exécuter les migrations SQL et le seed idempotent (racine /1/, Sites, Médias, Super Admin)
 set -a && source .env && set +a
@@ -86,7 +86,7 @@ pnpm pkg:build && pnpm pkg:pack # Compile et génère les paquets npm v1.0.0 (.t
 
 - **Arbre de nœuds `Location` vs `Content`** : une `Location` représente un nœud dans l'arborescence ; un `Content` (typé, versionné, multi-langue) peut être rattaché à **une ou plusieurs `Locations`** (multi-placement sans duplication, `mainLocation` canonique, redirections 301 automatiques).
 - **Séparation stricte Front / Back** :
-  - **Back-end Core (`apps/api`)** : API Headless Fastify 5 + TypeScript + Drizzle ORM + PostgreSQL + Redis, divisée en **Admin Management API** (`/api/v1/admin/*`) et **Public Delivery API** (`/api/v1/delivery/*`).
+  - **Back-end Core (`apps/api`)** : API Headless Fastify 5 + TypeScript + Drizzle ORM + PostgreSQL + Valkey, divisée en **Admin Management API** (`/api/v1/admin/*`) et **Public Delivery API** (`/api/v1/delivery/*`).
   - **Back-office Admin (`apps/admin`)** : SPA React + Vite (explorateur d'arbre, éditeur dynamique, médiathèque, workflow, RBAC, journal d'audit).
   - **Front public de référence (`apps/web`)** : Next.js App Router (SSR/ISR, multi-sites, multi-langue, prévisualisation sécurisée).
 - **Modularité native** : les `FieldTypes`, hooks métier, routes et extensions UI reposent sur un `@cms/plugin-sdk` unifié à capacités déclaratives.

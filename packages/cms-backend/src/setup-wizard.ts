@@ -19,7 +19,7 @@ export interface SetupConfigInput {
   readonly databaseUrl?: string;
   readonly requireSsl?: boolean;
   readonly storage: StoragePreset;
-  readonly redisUrl?: string;
+  readonly valkeyUrl?: string;
   readonly adminOrigin?: string;
   readonly deliveryOrigins?: string;
   readonly apiPort?: number;
@@ -90,8 +90,8 @@ export function buildDatabaseUrl(input: SetupConfigInput): {
 /** Génère le contenu complet d'un fichier `.env` conforme au schéma strict `apiEnvSchema`. */
 export function buildEnvFileContent(input: SetupConfigInput): GeneratedSetupEnv {
   const db = buildDatabaseUrl(input);
-  const redisPassword = generateHexSecret(16);
-  const redisUrl = input.redisUrl?.trim() || `redis://:${redisPassword}@127.0.0.1:6379/0`;
+  const valkeyPassword = generateHexSecret(16);
+  const valkeyUrl = input.valkeyUrl?.trim() || `valkey://:${valkeyPassword}@127.0.0.1:6379/0`;
   const s3Secret = generateHexSecret(16);
   const jwtSecret = generateHexSecret(32);
   const cookieSecret = generateHexSecret(32);
@@ -115,8 +115,8 @@ export function buildEnvFileContent(input: SetupConfigInput): GeneratedSetupEnv 
     POSTGRES_PASSWORD: db.password,
     POSTGRES_DB: db.database,
     DATABASE_URL: db.url,
-    REDIS_PASSWORD: redisPassword,
-    REDIS_URL: redisUrl,
+    VALKEY_PASSWORD: valkeyPassword,
+    VALKEY_URL: valkeyUrl,
     STORAGE_PROVIDER: input.storage,
     LOCAL_STORAGE_DIR: './storage',
     ...(input.storage === 's3'
@@ -183,7 +183,7 @@ export function buildEnvFileContent(input: SetupConfigInput): GeneratedSetupEnv 
   };
 }
 
-/** Génère un fichier `docker-compose.cms.yml` autonome (PostgreSQL 16 + Redis 7 [+ RustFS]). */
+/** Génère un fichier `docker-compose.cms.yml` autonome (PostgreSQL 16 + Valkey 9 [+ RustFS]). */
 export function buildStandaloneComposeFile(storage: StoragePreset): string {
   const rustfsBlock =
     storage === 's3'
@@ -220,14 +220,14 @@ export function buildStandaloneComposeFile(storage: StoragePreset): string {
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
+  valkey:
+    image: valkey/valkey:9-alpine
     restart: unless-stopped
-    command: ['redis-server', '--requirepass', '\${REDIS_PASSWORD}']
+    command: ['valkey-server', '--requirepass', '\${VALKEY_PASSWORD}']
     ports:
       - '127.0.0.1:6379:6379'
     healthcheck:
-      test: ['CMD', 'redis-cli', '-a', '\${REDIS_PASSWORD}', 'ping']
+      test: ['CMD', 'valkey-cli', '-a', '\${VALKEY_PASSWORD}', 'ping']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -377,7 +377,7 @@ Usage :
         ).trim();
       } else if (mode === 'packages' && !existsSync(resolve(cwd, 'docker-compose.cms.yml'))) {
         const composeAns = (
-          await rl.question('Générer docker-compose.cms.yml (PostgreSQL 16 + Redis 7) ? (O/n) : ')
+          await rl.question('Générer docker-compose.cms.yml (PostgreSQL 16 + Valkey 9) ? (O/n) : ')
         )
           .trim()
           .toLowerCase();
