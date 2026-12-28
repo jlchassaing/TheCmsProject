@@ -421,6 +421,7 @@ Usage :
     if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') {
       throw new Error(
         `Le fichier ${args.outPath} existe déjà. Utilisez --force pour autoriser l'écrasement.`,
+        { cause: err },
       );
     }
     throw err;
